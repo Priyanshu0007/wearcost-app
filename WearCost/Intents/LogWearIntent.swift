@@ -2,38 +2,73 @@ import AppIntents
 import SwiftData
 import Foundation
 
-struct LogWearIntent: AppIntent {
-    static var title: LocalizedStringResource = "Log Item Wear"
-    static var description = IntentDescription("Increments wear count for a specified item.")
+/// A garment as Siri and Shortcuts see it, so people pick it by name.
+struct GarmentEntity: AppEntity {
+    static let typeDisplayRepresentation: TypeDisplayRepresentation = "Garment"
+    static let defaultQuery = GarmentQuery()
 
-    @Parameter(title: "Item ID")
-    var targetItemID: String
+    let id: UUID
+    let name: String
+    let category: String
 
-    init() {}
-
-    init(itemID: UUID) {
-        self.targetItemID = itemID.uuidString
+    var displayRepresentation: DisplayRepresentation {
+        DisplayRepresentation(title: "\(name)", subtitle: "\(category)")
     }
 
     @MainActor
-    func perform() async throws -> some IntentResult {
-        guard let uuid = UUID(uuidString: targetItemID) else {
-            return .result()
-        }
+    init(_ item: WardrobeItem) {
+        id = item.id
+        name = item.name
+        category = item.category
+    }
+}
 
-        let container = try ModelContainer(for: WardrobeItem.self, WearLog.self)
-        let context = ModelContext(container)
+struct GarmentQuery: EntityStringQuery {
+    @MainActor
+    func entities(for identifiers: [UUID]) async throws -> [GarmentEntity] {
+        try allItems().filter { identifiers.contains($0.id) }.map { GarmentEntity($0) }
+    }
 
-        var descriptor = FetchDescriptor<WardrobeItem>(predicate: #Predicate { $0.id == uuid })
+    @MainActor
+    func entities(matching string: String) async throws -> [GarmentEntity] {
+        try allItems().filter { $0.name.localizedCaseInsensitiveContains(string) }.map { GarmentEntity($0) }
+    }
+
+    @MainActor
+    func suggestedEntities() async throws -> [GarmentEntity] {
+        try allItems().map { GarmentEntity($0) }
+    }
+
+    @MainActor
+    private func allItems() throws -> [WardrobeItem] {
+        try WearCostStore.container.mainContext.fetch(
+            FetchDescriptor<WardrobeItem>(sortBy: [SortDescriptor(\.name)])
+        )
+    }
+}
+
+struct LogWearIntent: AppIntent {
+    static let title: LocalizedStringResource = "Log a Wear"
+    static let description = IntentDescription("Adds one wear to a garment in your wardrobe.")
+
+    @Parameter(title: "Garment")
+    var garment: GarmentEntity
+
+    @MainActor
+    func perform() async throws -> some IntentResult & ProvidesDialog {
+        let context = WearCostStore.container.mainContext
+        let garmentID = garment.id
+        var descriptor = FetchDescriptor<WardrobeItem>(predicate: #Predicate { $0.id == garmentID })
         descriptor.fetchLimit = 1
 
-        if let item = try context.fetch(descriptor).first {
-            let log = WearLog(loggedAt: Date(), item: item)
-            context.insert(log)
-            try context.save()
+        guard let item = try context.fetch(descriptor).first else {
+            return .result(dialog: "That garment is no longer in your wardrobe.")
         }
 
-        return .result()
+        context.insert(WearLog(loggedAt: Date(), item: item))
+        try context.save()
+
+        return .result(dialog: "Logged. \(item.name) is now \(CurrencyManager.shared.format(item.costPerWear)) per wear.")
     }
 }
 
@@ -43,7 +78,7 @@ struct WearCostShortcuts: AppShortcutsProvider {
             intent: LogWearIntent(),
             phrases: [
                 "Log wear in \(.applicationName)",
-                "Wear outfit in \(.applicationName)"
+                "Log a garment in \(.applicationName)"
             ],
             shortTitle: "Log Wear",
             systemImageName: "plus.circle.fill"

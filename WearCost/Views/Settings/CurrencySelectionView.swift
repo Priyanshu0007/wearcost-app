@@ -52,7 +52,7 @@ struct CurrencySelectionView: View {
         }
         .navigationTitle("Select Currency")
         .navigationBarTitleDisplayMode(.inline)
-        .searchable(text: $searchText, prompt: "Search by name, code (USD), or symbol ($)")
+        .searchable(text: $searchText, prompt: "Name, code or symbol")
     }
     
     private var filteredCurrencies: [AppCurrency] {
@@ -116,6 +116,7 @@ struct CurrencySelectionView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
     
     private func selectCurrency(_ currency: AppCurrency) {

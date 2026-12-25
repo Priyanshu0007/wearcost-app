@@ -151,6 +151,12 @@ public final class CurrencyManager: ObservableObject {
         cachedCompactFormatter.string(from: NSNumber(value: amount)) ?? "\(symbol)\(Int(amount))"
     }
 
+    /// Drops the decimals only when they carry no information, e.g. "$2" but "$2.50".
+    public func formatShort(_ amount: Double) -> String {
+        let isWhole = abs(amount - amount.rounded()) < 0.005
+        return isWhole || amount >= 1000 ? formatCompact(amount) : format(amount)
+    }
+
     /// Formats a Cost-Per-Wear value with decimals.
     public func formatCPW(_ amount: Double) -> String {
         format(amount, includeDecimals: true)
@@ -230,7 +236,8 @@ public final class CurrencyManager: ObservableObject {
         }
 
         // General fallback: first 2 characters of currency code converted to regional indicators
-        guard currencyCode.count == 3 else { return nil }
+        // "X" codes (gold, IMF units…) belong to no country, so they have no flag.
+        guard currencyCode.count == 3, !currencyCode.hasPrefix("X") else { return nil }
         let countryPrefix = String(currencyCode.prefix(2)).uppercased()
         let base: UInt32 = 127397
         var flagStr = ""

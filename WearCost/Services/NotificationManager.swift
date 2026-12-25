@@ -9,6 +9,8 @@ final class NotificationManager: ObservableObject {
     private let reminderIdentifier = "wearcost_nightly_reminder"
 
     @Published var isAuthorized: Bool = false
+    /// iOS only shows the permission prompt once; after a denial the user has to go through Settings.
+    @Published var isDenied: Bool = false
     @Published var isReminderEnabled: Bool {
         didSet {
             UserDefaults.standard.set(isReminderEnabled, forKey: "wearcost_reminder_enabled")
@@ -48,6 +50,7 @@ final class NotificationManager: ObservableObject {
         UNUserNotificationCenter.current().getNotificationSettings { settings in
             Task { @MainActor in
                 self.isAuthorized = (settings.authorizationStatus == .authorized || settings.authorizationStatus == .provisional)
+                self.isDenied = settings.authorizationStatus == .denied
             }
         }
     }
@@ -56,6 +59,7 @@ final class NotificationManager: ObservableObject {
         do {
             let granted = try await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge])
             self.isAuthorized = granted
+            self.isDenied = !granted
             if granted && self.isReminderEnabled {
                 scheduleReminder(at: self.reminderTime)
             }
@@ -71,8 +75,8 @@ final class NotificationManager: ObservableObject {
         center.removePendingNotificationRequests(withIdentifiers: [reminderIdentifier])
 
         let content = UNMutableNotificationContent()
-        content.title = "Log Today's Outfit 👔"
-        content.body = "Record the pieces you wore today to lower your Cost-Per-Wear and boost wardrobe utility!"
+        content.title = "Log today's outfit"
+        content.body = "Record what you wore to bring its cost per wear down."
         content.sound = .default
 
         let components = Calendar.current.dateComponents([.hour, .minute], from: time)

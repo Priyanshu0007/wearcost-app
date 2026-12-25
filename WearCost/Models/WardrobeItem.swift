@@ -16,14 +16,19 @@ public enum GarmentCategory: String, CaseIterable, Identifiable, Codable {
         case .tops:
             return "tshirt.fill"
         case .bottoms:
-            return "figure.walk"
+            return "trousers.fill"
         case .footwear:
             return "shoe.fill"
         case .outerwear:
             return "jacket.fill"
         case .accessories:
-            return "eyeglasses"
+            return "handbag.fill"
         }
+    }
+
+    /// SF Symbols has no trousers glyph, so that one ships in the asset catalog.
+    public var icon: Image {
+        self == .bottoms ? Image(decorative: iconName) : Image(systemName: iconName)
     }
 
     public var color: Color {
@@ -37,7 +42,7 @@ public enum GarmentCategory: String, CaseIterable, Identifiable, Codable {
         case .outerwear:
             return .purple
         case .accessories:
-            return .teal
+            return .pink
         }
     }
 }
@@ -50,11 +55,11 @@ public enum CPWUtilityTier: String {
     public var color: Color {
         switch self {
         case .high:
-            return .green
+            return .tierHigh
         case .moderate:
-            return .orange
+            return .tierModerate
         case .low:
-            return .red
+            return .tierLow
         }
     }
 
@@ -143,26 +148,13 @@ final class WardrobeItem {
 
     /// Projected Cost-Per-Wear if worn one more time
     var nextCostPerWear: Double {
-        if totalWears == 0 {
-            return purchasePrice / 2.0
-        }
-        let nextCount = totalWears + 1
-        return purchasePrice / Double(nextCount)
+        purchasePrice / Double(totalWears + 1)
     }
 
-    /// Dollar amount by which CPW drops upon the next wear
+    /// Amount by which CPW drops upon the next wear.
+    /// Zero for an unworn piece: its first wear costs the full purchase price.
     var cpwDropNextWear: Double {
-        if totalWears == 0 {
-            return purchasePrice - (purchasePrice / 2.0)
-        }
-        return max(0.0, costPerWear - nextCostPerWear)
-    }
-
-    /// Concise message for user: "Wear your Leather Jacket today to drop its CPW by $12.00"
-    @MainActor
-    func cpwDropMessage(with manager: CurrencyManager = .shared) -> String {
-        let dropFormatted = manager.format(cpwDropNextWear)
-        return "Wear your \(name) today to drop its CPW by \(dropFormatted)"
+        max(0.0, costPerWear - nextCostPerWear)
     }
 
     /// Calculates wears needed to reach a target CPW
@@ -186,10 +178,8 @@ final class WardrobeItem {
         for target in targets {
             if costPerWear > target {
                 let needed = wearsNeeded(forTargetCPW: target)
-                let baseline = purchasePrice > target ? purchasePrice : target * 2.0
-                let delta = max(1.0, baseline - target)
-                let achieved = baseline - costPerWear
-                let currentProgress = min(1.0, max(0.0, achieved / delta))
+                // Counted in wears. Cost drops fast at first, so a cost-based bar looks full long before the goal.
+                let currentProgress = Double(totalWears) / Double(max(1, totalWears + needed))
                 return (targetCPW: target, wearsNeeded: needed, progress: currentProgress)
             }
         }

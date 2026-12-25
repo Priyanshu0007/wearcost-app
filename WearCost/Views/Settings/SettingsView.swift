@@ -4,7 +4,10 @@ import UserNotifications
 
 struct SettingsView: View {
     @Environment(\.modelContext) private var modelContext
+    @Environment(\.openURL) private var openURL
+    @Environment(\.scenePhase) private var scenePhase
     @Query private var items: [WardrobeItem]
+    @Query private var outfits: [SavedOutfit]
     @ObservedObject private var notificationManager = NotificationManager.shared
     @ObservedObject private var currencyManager = CurrencyManager.shared
     @ObservedObject private var thresholdManager = ThresholdManager.shared
@@ -25,7 +28,7 @@ struct SettingsView: View {
                             Label {
                                 Text("Currency")
                             } icon: {
-                                Image(systemName: "dollarsign.circle.fill")
+                                Image(systemName: "banknote")
                                     .foregroundStyle(.tint)
                             }
                             Spacer()
@@ -39,19 +42,17 @@ struct SettingsView: View {
                         }
                     }
                 } header: {
-                    Text("Currency & Region")
+                    Text("Currency")
                 } footer: {
-                    Text("Select your preferred currency for garment valuation, cost-per-wear tracking, and charts.")
+                    Text("Amounts keep their number when you switch. They are not converted.")
                 }
 
                 // Section 2: Daily Wear Logging Reminders
                 Section {
-                    Toggle("Nightly Outfit Reminder", isOn: $notificationManager.isReminderEnabled)
+                    Toggle("Daily Outfit Reminder", isOn: $notificationManager.isReminderEnabled)
                         .onChange(of: notificationManager.isReminderEnabled) { _, isEnabled in
                             if isEnabled && !notificationManager.isAuthorized {
-                                Task {
-                                    _ = await notificationManager.requestAuthorization()
-                                }
+                                requestNotifications()
                             }
                         }
 
@@ -64,82 +65,48 @@ struct SettingsView: View {
                     }
 
                     if !notificationManager.isAuthorized && notificationManager.isReminderEnabled {
-                        Button("Grant Notification Permission") {
-                            Task {
-                                _ = await notificationManager.requestAuthorization()
-                            }
+                        Button(notificationManager.isDenied ? "Turn On Notifications in Settings" : "Allow Notifications") {
+                            requestNotifications()
                         }
-                        .font(.caption)
                     }
                 } header: {
-                    Text("Routine Wear Logging")
+                    Text("Reminders")
                 } footer: {
-                    Text("Receive a scheduled daily alert to log the outfit pieces you wore today.")
+                    Text(notificationManager.isReminderEnabled && notificationManager.isDenied
+                         ? "Notifications are off for WearCost, so reminders can't be delivered."
+                         : "Get a nudge each day to log what you wore.")
                 }
 
                 // Section 3: What is Cost Per Wear (CPW) & Configurable Formula Thresholds
                 Section {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text("The Golden Formula")
-                            .font(.subheadline.weight(.semibold))
-
-                        Text("Cost Per Wear = Purchase Price ÷ Total Wears")
-                            .font(.caption.weight(.bold))
-                            .foregroundStyle(Color.accentColor)
-                            .padding(.vertical, 2)
-
-                        Text("Every time you wear a piece of clothing, its actual cost per use drops. Tracking your CPW encourages mindful consumption, highlights underutilized garments, and proves the value of high-quality essentials.")
-                            .font(.caption)
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("Price paid ÷ times worn")
+                            .font(.headline)
+                        Text("The more you wear something, the less each wear costs. Pieces fall into three tiers by where they stand.")
+                            .font(.subheadline)
                             .foregroundStyle(.secondary)
                     }
                     .padding(.vertical, 4)
 
-                    HStack {
-                        Circle().fill(Color.green).frame(width: 8, height: 8)
-                        Text("High Utility (< \(currencyManager.format(thresholdManager.highThreshold))/wear)")
-                            .font(.caption)
-                        Spacer()
-                    }
-
-                    HStack {
-                        Circle().fill(Color.orange).frame(width: 8, height: 8)
-                        Text("Moderate Utility (\(currencyManager.format(thresholdManager.highThreshold)) - \(currencyManager.format(thresholdManager.moderateThreshold))/wear)")
-                            .font(.caption)
-                        Spacer()
-                    }
-
-                    HStack {
-                        Circle().fill(Color.red).frame(width: 8, height: 8)
-                        Text("Low Utility (> \(currencyManager.format(thresholdManager.moderateThreshold))/wear)")
-                            .font(.caption)
-                        Spacer()
+                    ForEach([CPWUtilityTier.high, .moderate, .low], id: \.self) { tier in
+                        TierRow(tier: tier)
                     }
 
                     Button {
                         showingEditThresholds = true
                     } label: {
                         HStack {
-                            Label("Edit Formula Thresholds", systemImage: "slider.horizontal.3")
-                                .font(.subheadline.weight(.semibold))
+                            Label("Edit Tiers", systemImage: "slider.horizontal.3")
                             Spacer()
                             Image(systemName: "chevron.right")
                                 .font(.caption.weight(.semibold))
                                 .foregroundStyle(.tertiary)
                         }
                     }
-                    .padding(.top, 4)
                 } header: {
-                    HStack {
-                        Text("Cost Per Wear & Thresholds")
-                        Spacer()
-                        Button("Edit") {
-                            showingEditThresholds = true
-                        }
-                        .font(.caption.weight(.semibold))
-                        .textCase(nil)
-                    }
+                    Text("Cost per Wear")
                 } footer: {
-                    Text("Customize your CPW cutoffs to reflect your currency, budget, or lifestyle preferences.")
+                    Text("Set the cutoffs that suit your budget.")
                 }
 
                 // Section 4: Data Management & Testing
@@ -147,19 +114,44 @@ struct SettingsView: View {
                     Button {
                         showingSampleDataAlert = true
                     } label: {
-                        Label("Populate Sample Wardrobe", systemImage: "sparkles")
+                        Label("Add Sample Wardrobe", systemImage: "square.and.arrow.down")
+                    }
+                    .confirmationDialog(
+                        "Add a sample wardrobe?",
+                        isPresented: $showingSampleDataAlert,
+                        titleVisibility: .visible
+                    ) {
+                        Button("Add 10 Garments") {
+                            loadSampleData()
+                        }
+                        Button("Cancel", role: .cancel) {}
+                    } message: {
+                        Text("Adds example garments and outfits with wear history alongside anything you already have.")
                     }
 
                     Button(role: .destructive) {
                         showingResetAlert = true
                     } label: {
-                        Label("Clear All Wardrobe Data", systemImage: "trash")
-                            .foregroundStyle(.red)
+                        Label("Delete All Data", systemImage: "trash")
+                            .foregroundStyle(items.isEmpty && outfits.isEmpty ? Color.secondary : Color.tierLow)
+                    }
+                    .disabled(items.isEmpty && outfits.isEmpty)
+                    .confirmationDialog(
+                        "Delete all data?",
+                        isPresented: $showingResetAlert,
+                        titleVisibility: .visible
+                    ) {
+                        Button("Delete Everything", role: .destructive) {
+                            clearAllData()
+                        }
+                        Button("Cancel", role: .cancel) {}
+                    } message: {
+                        Text("Every garment, saved outfit and logged wear is deleted. This can't be undone.")
                     }
                 } header: {
-                    Text("Data & Testing")
+                    Text("Data")
                 } footer: {
-                    Text("100% offline and on-device. No cloud sync, third-party trackers, or network calls.")
+                    Text("Your wardrobe stays on this device. Only the Stylist goes online, to look up the weather where you are.")
                 }
             }
             .safeAreaPadding(.top)
@@ -167,30 +159,18 @@ struct SettingsView: View {
             .sheet(isPresented: $showingEditThresholds) {
                 EditThresholdsSheet()
             }
-            .confirmationDialog(
-                "Populate Sample Wardrobe?",
-                isPresented: $showingSampleDataAlert,
-                titleVisibility: .visible
-            ) {
-                Button("Add 10 Sample Items") {
-                    loadSampleData()
-                }
-                Button("Cancel", role: .cancel) {}
-            } message: {
-                Text("This will insert sample garments across all categories with realistic wear history.")
+            .onChange(of: scenePhase) { _, phase in
+                // Picks up a permission changed in the Settings app.
+                if phase == .active { notificationManager.checkAuthorizationStatus() }
             }
-            .confirmationDialog(
-                "Clear All Wardrobe Data?",
-                isPresented: $showingResetAlert,
-                titleVisibility: .visible
-            ) {
-                Button("Delete Everything", role: .destructive) {
-                    clearAllData()
-                }
-                Button("Cancel", role: .cancel) {}
-            } message: {
-                Text("This action cannot be undone. All garments and wear logs will be permanently deleted.")
-            }
+        }
+    }
+
+    private func requestNotifications() {
+        if notificationManager.isDenied, let url = URL(string: UIApplication.openNotificationSettingsURLString) {
+            openURL(url)
+        } else {
+            Task { _ = await notificationManager.requestAuthorization() }
         }
     }
 
@@ -199,9 +179,8 @@ struct SettingsView: View {
     }
 
     private func clearAllData() {
-        for item in items {
-            modelContext.delete(item)
-        }
+        outfits.forEach(modelContext.delete)
+        items.forEach(modelContext.delete)
         try? modelContext.save()
     }
 }

@@ -61,7 +61,8 @@ public final class ThresholdManager: ObservableObject {
     }
 
     /// Formatted threshold label for a utility tier.
-    public func thresholdDescription(for tier: CPWUtilityTier, currency: CurrencyManager = .shared) -> String {
+    public func thresholdDescription(for tier: CPWUtilityTier, currency: CurrencyManager? = nil) -> String {
+        let currency = currency ?? .shared
         switch tier {
         case .high:
             return "< \(currency.format(highThreshold)) / wear"
@@ -75,6 +76,14 @@ public final class ThresholdManager: ObservableObject {
     /// Updates thresholds and marks them as user-customized.
     public func setCustomThresholds(high: Double, moderate: Double) {
         guard high > 0, moderate > high else { return }
+
+        // Saving the recommended values keeps them following the selected currency.
+        let recommended = Self.recommendedDefaults(for: CurrencyManager.shared.selectedCurrencyCode)
+        if high == recommended.high, moderate == recommended.moderate {
+            resetToDefaults(for: CurrencyManager.shared.selectedCurrencyCode)
+            return
+        }
+
         self.hasUserCustomized = true
         self.highThreshold = high
         self.moderateThreshold = moderate

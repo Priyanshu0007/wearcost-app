@@ -1,7 +1,5 @@
 import Foundation
 import SwiftData
-import UIKit
-import SwiftUI
 
 @MainActor
 struct SampleData {
@@ -31,6 +29,11 @@ struct SampleData {
             ("Linen Summer Shorts", .bottoms, 55.0, 8, 45)
         ]
 
+        // Prices are authored in dollars; scale them so tiers look sensible in any currency.
+        let currencyCode = CurrencyManager.shared.selectedCurrencyCode
+        let priceScale = ThresholdManager.recommendedDefaults(for: currencyCode).high
+            / ThresholdManager.recommendedDefaults(for: "USD").high
+
         let calendar = Calendar.current
         let now = Date()
         var insertedItems: [WardrobeItem] = []
@@ -40,9 +43,8 @@ struct SampleData {
             let item = WardrobeItem(
                 name: itemInfo.name,
                 category: itemInfo.category.rawValue,
-                purchasePrice: itemInfo.price,
-                datePurchased: purchaseDate,
-                imageData: createPlaceholderImageData(symbolName: itemInfo.category.iconName, tintColor: itemInfo.category.color)
+                purchasePrice: itemInfo.price * priceScale,
+                datePurchased: purchaseDate
             )
             context.insert(item)
             insertedItems.append(item)
@@ -105,29 +107,5 @@ struct SampleData {
         }
 
         try? context.save()
-    }
-
-    private static func createPlaceholderImageData(symbolName: String, tintColor: SwiftUI.Color) -> Data? {
-        let size = CGSize(width: 300, height: 300)
-        let renderer = UIGraphicsImageRenderer(size: size)
-        let image = renderer.image { ctx in
-            let rect = CGRect(origin: .zero, size: size)
-            let path = UIBezierPath(roundedRect: rect, cornerRadius: 36)
-            UIColor.systemGray6.setFill()
-            path.fill()
-
-            let config = UIImage.SymbolConfiguration(pointSize: 110, weight: .regular)
-            if let symbol = UIImage(systemName: symbolName, withConfiguration: config) {
-                let tinted = symbol.withTintColor(UIColor(tintColor), renderingMode: .alwaysOriginal)
-                let symbolRect = CGRect(
-                    x: (size.width - symbol.size.width) / 2,
-                    y: (size.height - symbol.size.height) / 2,
-                    width: symbol.size.width,
-                    height: symbol.size.height
-                )
-                tinted.draw(in: symbolRect)
-            }
-        }
-        return image.pngData()
     }
 }

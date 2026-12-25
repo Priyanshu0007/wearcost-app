@@ -1,5 +1,6 @@
 import Foundation
 import CoreLocation
+import MapKit
 import WeatherKit
 import SwiftUI
 import Combine
@@ -35,12 +36,12 @@ public enum TemperatureBand: String, CaseIterable, Identifiable {
 }
 
 public enum WeatherPreset: String, CaseIterable, Identifiable {
-    case live = "Live GPS"
-    case mildSpring = "Mild & Breezy"
-    case chillyRain = "Chilly & Rainy"
-    case coldWinter = "Cold Winter"
-    case warmSunny = "Warm & Sunny"
-    case hotSummer = "Hot Summer"
+    case live = "My Location"
+    case mildSpring = "Mild"
+    case chillyRain = "Rainy"
+    case coldWinter = "Cold"
+    case warmSunny = "Warm"
+    case hotSummer = "Hot"
 
     public var id: String { rawValue }
 
@@ -51,7 +52,7 @@ public enum WeatherPreset: String, CaseIterable, Identifiable {
         case .chillyRain: return "cloud.rain.fill"
         case .coldWinter: return "snowflake"
         case .warmSunny: return "sun.max.fill"
-        case .hotSummer: return "sun.max.trianglebadge.exclamationmark.fill"
+        case .hotSummer: return "thermometer.sun.fill"
         }
     }
 }
@@ -68,10 +69,6 @@ public struct DailyWeatherReport: Equatable {
     public var isLive: Bool
     public var summaryAdvice: String
 
-    public var temperatureCelsius: Double {
-        (temperatureFahrenheit - 32.0) * 5.0 / 9.0
-    }
-
     public var temperatureBand: TemperatureBand {
         if temperatureFahrenheit < 40 {
             return .freezing
@@ -86,93 +83,95 @@ public struct DailyWeatherReport: Equatable {
         }
     }
 
-    public func formattedTemperature(useMetric: Bool = false) -> String {
-        if useMetric {
-            return "\(Int(temperatureCelsius.rounded()))°C"
-        } else {
-            return "\(Int(temperatureFahrenheit.rounded()))°F"
-        }
+    /// Whole degrees in the unit the user reads temperatures in, e.g. "19°".
+    public static func degrees(_ fahrenheit: Double) -> String {
+        let value = Measurement(value: fahrenheit, unit: UnitTemperature.fahrenheit)
+            .converted(to: UnitTemperature(forLocale: .current))
+            .value
+        return "\(Int(value.rounded()))°"
     }
 
-    public static let fallback = DailyWeatherReport(
-        temperatureFahrenheit: 66.0,
-        conditionDescription: "Partly Cloudy",
-        symbolName: "cloud.sun.fill",
-        locationName: WeatherServiceManager.inferredCityName,
-        isRaining: false,
-        highFahrenheit: 70.0,
-        lowFahrenheit: 55.0,
-        precipitationChancePercent: 10,
-        isLive: true,
-        summaryAdvice: "Mild temperatures. Great for layering lightweight knits, chinos, and low-top shoes."
-    )
+    /// Same as `degrees`, with the unit spelled out for prose and prompts, e.g. "19°C".
+    public var temperatureWithUnit: String {
+        let isFahrenheit = UnitTemperature(forLocale: .current) == .fahrenheit
+        return Self.degrees(temperatureFahrenheit) + (isFahrenheit ? "F" : "C")
+    }
+
+    /// Stand-in used until a real forecast arrives. Never marked as live.
+    @MainActor
+    public static func estimate(for location: String) -> DailyWeatherReport {
+        DailyWeatherReport(
+            temperatureFahrenheit: 66.0,
+            conditionDescription: "Typical mild day",
+            symbolName: "cloud.sun.fill",
+            locationName: location,
+            isRaining: false,
+            highFahrenheit: 70.0,
+            lowFahrenheit: 55.0,
+            precipitationChancePercent: 10,
+            isLive: false,
+            summaryAdvice: "Live weather isn't available, so this look assumes a mild day. Pick the conditions below for a closer match."
+        )
+    }
 }
 
 @MainActor
 public final class WeatherServiceManager: NSObject, ObservableObject, CLLocationManagerDelegate {
     public static let shared = WeatherServiceManager()
 
-    /// Inferred city and country/region from the device's timezone and locale (e.g. "Kolkata, IN", "Cupertino, US")
-    public static var inferredCityName: String {
-        if let city = TimeZone.current.identifier.split(separator: "/").last {
-            let formatted = city.replacingOccurrences(of: "_", with: " ")
-            if let region = Locale.current.region?.identifier {
-                return "\(formatted), \(region)"
-            }
-            return String(formatted)
-        }
-        return "Current Area"
-    }
+    /// Shown until the place is known. The time zone's city isn't used: it can be a thousand miles off.
+    private static let unknownPlace = "Your area"
 
-    @Published public private(set) var currentWeather: DailyWeatherReport = .fallback
+    @Published public private(set) var currentWeather: DailyWeatherReport = .estimate(for: WeatherServiceManager.unknownPlace)
     @Published public private(set) var isLoading: Bool = false
     @Published public private(set) var lastUpdated: Date? = nil
     @Published public var selectedPreset: WeatherPreset = .live
     @Published public private(set) var statusMessage: String? = nil
 
     private let locationManager = CLLocationManager()
-    private var lastKnownLocation: CLLocation?
+    private var lastLiveWeather: DailyWeatherReport?
+    private let refreshInterval: TimeInterval = 15 * 60
 
     private override init() {
         super.init()
         locationManager.delegate = self
         locationManager.desiredAccuracy = kCLLocationAccuracyKilometer
+    }
+
+    /// Called when the Stylist appears. Keeps a chosen scenario and a recent forecast as they are.
+    public func refreshIfNeeded() {
+        guard selectedPreset == .live, !isLoading else { return }
+        if currentWeather.isLive, let lastUpdated, Date().timeIntervalSince(lastUpdated) < refreshInterval { return }
         requestLiveWeather()
     }
 
     public func requestLiveWeather() {
         selectedPreset = .live
-        isLoading = true
-        statusMessage = "Locating device..."
+        // Drop scenario temperatures right away so they are never shown as the local weather.
+        currentWeather = lastLiveWeather ?? .estimate(for: Self.unknownPlace)
 
-        let cityName = Self.inferredCityName
-        currentWeather.locationName = cityName
-        currentWeather.isLive = true
-
-        if let loc = locationManager.location {
-            Task {
-                await fetchWeatherKitData(for: loc)
-            }
-        }
-
-        let status = locationManager.authorizationStatus
-        switch status {
+        switch locationManager.authorizationStatus {
         case .notDetermined:
+            statusMessage = nil
             locationManager.requestWhenInUseAuthorization()
         case .authorizedWhenInUse, .authorizedAlways:
+            isLoading = true
+            statusMessage = nil
             locationManager.requestLocation()
-        case .denied, .restricted:
-            statusMessage = "Location access unavailable. Using \(cityName)."
-            isLoading = false
-            currentWeather.locationName = cityName
-        @unknown default:
-            locationManager.requestWhenInUseAuthorization()
+        default:
+            showLocationDenied()
         }
+    }
+
+    private func showLocationDenied() {
+        isLoading = false
+        statusMessage = "Location access is off. Turn it on in Settings, or pick the conditions yourself."
     }
 
     public func applyPreset(_ preset: WeatherPreset) {
         selectedPreset = preset
         isLoading = false
+        statusMessage = nil
 
         switch preset {
         case .live:
@@ -180,9 +179,9 @@ public final class WeatherServiceManager: NSObject, ObservableObject, CLLocation
         case .mildSpring:
             currentWeather = DailyWeatherReport(
                 temperatureFahrenheit: 64.0,
-                conditionDescription: "Mild & Breezy",
+                conditionDescription: "Mild and breezy",
                 symbolName: "cloud.sun.fill",
-                locationName: "Cupertino, CA",
+                locationName: preset.rawValue,
                 isRaining: false,
                 highFahrenheit: 68.0,
                 lowFahrenheit: 52.0,
@@ -190,14 +189,12 @@ public final class WeatherServiceManager: NSObject, ObservableObject, CLLocation
                 isLive: false,
                 summaryAdvice: "Pleasantly mild. Ideal weather for shirts, lightweight outerwear, or sweaters."
             )
-            lastUpdated = Date()
-            statusMessage = "Preset: Mild & Breezy (64°F)"
         case .chillyRain:
             currentWeather = DailyWeatherReport(
                 temperatureFahrenheit: 48.0,
-                conditionDescription: "Chilly Rain Showers",
+                conditionDescription: "Chilly rain showers",
                 symbolName: "cloud.rain.fill",
-                locationName: "Seattle, WA",
+                locationName: preset.rawValue,
                 isRaining: true,
                 highFahrenheit: 50.0,
                 lowFahrenheit: 42.0,
@@ -205,29 +202,25 @@ public final class WeatherServiceManager: NSObject, ObservableObject, CLLocation
                 isLive: false,
                 summaryAdvice: "Wet and chilly. Prioritize water-resistant outerwear, boots, and warm layers."
             )
-            lastUpdated = Date()
-            statusMessage = "Preset: Chilly & Rainy (48°F)"
         case .coldWinter:
             currentWeather = DailyWeatherReport(
                 temperatureFahrenheit: 34.0,
-                conditionDescription: "Freezing Overcast",
+                conditionDescription: "Freezing, overcast",
                 symbolName: "snowflake",
-                locationName: "Denver, CO",
+                locationName: preset.rawValue,
                 isRaining: false,
                 highFahrenheit: 38.0,
                 lowFahrenheit: 28.0,
                 precipitationChancePercent: 40,
                 isLive: false,
-                summaryAdvice: "Cold winter air. Time to wear heavy wool coats, beanies, and warm boots!"
+                summaryAdvice: "Cold winter air. Time to wear heavy wool coats, beanies, and warm boots."
             )
-            lastUpdated = Date()
-            statusMessage = "Preset: Cold Winter (34°F)"
         case .warmSunny:
             currentWeather = DailyWeatherReport(
                 temperatureFahrenheit: 76.0,
-                conditionDescription: "Clear & Sunny",
+                conditionDescription: "Clear and sunny",
                 symbolName: "sun.max.fill",
-                locationName: "Austin, TX",
+                locationName: preset.rawValue,
                 isRaining: false,
                 highFahrenheit: 80.0,
                 lowFahrenheit: 66.0,
@@ -235,14 +228,12 @@ public final class WeatherServiceManager: NSObject, ObservableObject, CLLocation
                 isLive: false,
                 summaryAdvice: "Warm and bright. Perfect for short sleeves, lightweight chinos, and sunglasses."
             )
-            lastUpdated = Date()
-            statusMessage = "Preset: Warm & Sunny (76°F)"
         case .hotSummer:
             currentWeather = DailyWeatherReport(
                 temperatureFahrenheit: 88.0,
-                conditionDescription: "Hot & Clear",
-                symbolName: "sun.max.trianglebadge.exclamationmark.fill",
-                locationName: "Miami, FL",
+                conditionDescription: "Hot and clear",
+                symbolName: "thermometer.sun.fill",
+                locationName: preset.rawValue,
                 isRaining: false,
                 highFahrenheit: 92.0,
                 lowFahrenheit: 78.0,
@@ -250,140 +241,103 @@ public final class WeatherServiceManager: NSObject, ObservableObject, CLLocation
                 isLive: false,
                 summaryAdvice: "Hot summer temperatures. Prioritize breathable shorts, tees, linen garments, and sunglasses."
             )
-            lastUpdated = Date()
-            statusMessage = "Preset: Hot Summer (88°F)"
         }
     }
 
     // MARK: - CoreLocation & WeatherKit Fetch
 
     public func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
-        let status = manager.authorizationStatus
-        if selectedPreset == .live {
-            if status == .authorizedWhenInUse || status == .authorizedAlways {
-                manager.requestLocation()
-            } else if status == .denied || status == .restricted {
-                statusMessage = "Location access unavailable. Using \(Self.inferredCityName)."
-                currentWeather.locationName = Self.inferredCityName
-                isLoading = false
-            }
+        guard selectedPreset == .live else { return }
+        switch manager.authorizationStatus {
+        case .authorizedWhenInUse, .authorizedAlways:
+            guard !isLoading else { return }
+            isLoading = true
+            statusMessage = nil
+            manager.requestLocation()
+        case .denied, .restricted:
+            showLocationDenied()
+        default:
+            break
         }
     }
 
     public func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
         guard let location = locations.last else { return }
-        self.lastKnownLocation = location
-
         Task {
             await fetchWeatherKitData(for: location)
         }
     }
 
     public func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
-        print("Location manager error: \(error.localizedDescription)")
         isLoading = false
-        let city = Self.inferredCityName
-        statusMessage = "Using \(city)"
-        if selectedPreset == .live {
-            currentWeather.locationName = city
-            currentWeather.isLive = true
-            currentWeather.summaryAdvice = "Pleasantly mild day in \(city). Great for shirts, lightweight outerwear, and sneakers."
+        if selectedPreset == .live, !currentWeather.isLive {
+            statusMessage = "Couldn't find your location."
         }
     }
 
     private func reverseGeocode(location: CLLocation) async -> String {
-        let geocoder = CLGeocoder()
-        do {
-            let placemarks = try await geocoder.reverseGeocodeLocation(location)
-            if let place = placemarks.first {
-                let city = place.locality ?? place.subLocality ?? place.name
-                let region = place.administrativeArea ?? place.country
-                if let c = city, let r = region, !c.isEmpty, !r.isEmpty {
-                    return "\(c), \(r)"
-                } else if let c = city, !c.isEmpty {
-                    return c
-                } else if let n = place.name, !n.isEmpty {
-                    return n
-                }
-            }
-        } catch {
-            print("Reverse geocode error: \(error.localizedDescription)")
+        if let request = MKReverseGeocodingRequest(location: location),
+           let place = try? await request.mapItems.first,
+           let city = place.addressRepresentations?.cityWithContext, !city.isEmpty {
+            return city
         }
-        return Self.inferredCityName
+        return Self.unknownPlace
     }
 
     private func fetchWeatherKitData(for location: CLLocation) async {
         isLoading = true
-        statusMessage = "Pulling WeatherKit forecast..."
+        defer { isLoading = false }
 
-        let detectedCityName = await reverseGeocode(location: location)
-        print("Detected city: \(detectedCityName)")
+        let city = await reverseGeocode(location: location)
 
         do {
             let weather = try await WeatherService.shared.weather(for: location)
             let current = weather.currentWeather
+            let today = weather.dailyForecast.first
             let tempF = current.temperature.converted(to: .fahrenheit).value
-
-            let conditionDesc = current.condition.description
             let symbol = current.symbolName
+            let isRain = symbol.contains("rain") || symbol.contains("drizzle")
 
-            let isRain = symbol.contains("rain") || symbol.contains("shower") || symbol.contains("drizzle")
-
-            let highF = weather.dailyForecast.first?.highTemperature.converted(to: .fahrenheit).value ?? (tempF + 4)
-            let lowF = weather.dailyForecast.first?.lowTemperature.converted(to: .fahrenheit).value ?? (tempF - 6)
-            let precipChance = Int((weather.dailyForecast.first?.precipitationChance ?? 0.0) * 100)
-
-            let advice = makeAdvice(temperatureF: tempF, isRaining: isRain, conditionText: conditionDesc, cityName: detectedCityName)
-
-            self.currentWeather = DailyWeatherReport(
+            let report = DailyWeatherReport(
                 temperatureFahrenheit: tempF,
-                conditionDescription: conditionDesc,
+                conditionDescription: current.condition.description,
                 symbolName: symbol,
-                locationName: detectedCityName,
+                locationName: city,
                 isRaining: isRain,
-                highFahrenheit: highF,
-                lowFahrenheit: lowF,
-                precipitationChancePercent: precipChance,
+                highFahrenheit: today?.highTemperature.converted(to: .fahrenheit).value ?? tempF,
+                lowFahrenheit: today?.lowTemperature.converted(to: .fahrenheit).value ?? tempF,
+                precipitationChancePercent: Int(((today?.precipitationChance ?? 0) * 100).rounded()),
                 isLive: true,
-                summaryAdvice: advice
+                summaryAdvice: makeAdvice(temperatureF: tempF, isRaining: isRain)
             )
-            self.lastUpdated = Date()
-            self.statusMessage = "Live forecast updated for \(detectedCityName)"
-        } catch {
-            print("WeatherKit request error: \(error.localizedDescription). Falling back to mock live forecast.")
-            self.currentWeather = DailyWeatherReport(
-                temperatureFahrenheit: 66.0,
-                conditionDescription: "Partly Cloudy",
-                symbolName: "cloud.sun.fill",
-                locationName: detectedCityName,
-                isRaining: false,
-                highFahrenheit: 70.0,
-                lowFahrenheit: 55.0,
-                precipitationChancePercent: 10,
-                isLive: true,
-                summaryAdvice: "Pleasantly mild day in \(detectedCityName). Great for shirts, lightweight outerwear, and sneakers."
-            )
-            self.lastUpdated = Date()
-            self.statusMessage = "Updated for \(detectedCityName)"
-        }
 
-        self.isLoading = false
+            lastLiveWeather = report
+            lastUpdated = Date()
+
+            // The user may have picked a scenario while this was in flight.
+            guard selectedPreset == .live else { return }
+            currentWeather = report
+            statusMessage = nil
+        } catch {
+            guard selectedPreset == .live, lastLiveWeather == nil else { return }
+            currentWeather = .estimate(for: city)
+        }
     }
 
-    private func makeAdvice(temperatureF: Double, isRaining: Bool, conditionText: String, cityName: String) -> String {
+    private func makeAdvice(temperatureF: Double, isRaining: Bool) -> String {
         if isRaining {
-            return "Rain expected in \(cityName). Prioritize water-resistant outerwear, boots, and an umbrella."
+            return "Rain expected. Go for water-resistant outerwear, boots and an umbrella."
         }
         if temperatureF < 40 {
-            return "Freezing air in \(cityName). Heavy wool coats, knitwear, and warm boots recommended."
+            return "Freezing out. Heavy coats, knitwear and warm boots."
         } else if temperatureF < 56 {
-            return "Chilly conditions in \(cityName). Great weather to layer jackets, knit sweaters, and boots."
+            return "Chilly. Good weather for jackets, knits and boots."
         } else if temperatureF < 70 {
-            return "Pleasantly mild day in \(cityName). Perfect for shirts, lightweight outerwear, and sneakers."
+            return "Pleasantly mild. Shirts, light outerwear and sneakers."
         } else if temperatureF < 82 {
-            return "Warm weather in \(cityName). Lightweight cotton shirts, breathable trousers, and sneakers."
+            return "Warm. Light cotton shirts, breathable trousers and sneakers."
         } else {
-            return "Hot conditions in \(cityName). Prioritize shorts, breathable tees, linen, and sunglasses."
+            return "Hot. Shorts, breathable tees, linen and sunglasses."
         }
     }
 }

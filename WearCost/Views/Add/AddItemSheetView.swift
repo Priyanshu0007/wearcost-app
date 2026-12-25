@@ -21,6 +21,7 @@ struct AddItemSheetView: View {
     @State private var segmentationStatusMessage: String = ""
     @State private var showOriginalInstead = false
     @State private var segmentationFailed = false
+    @State private var photoError: String? = nil
 
     // On-Device AI Scan & Suggestion state
     @State private var isAIScanning = false
@@ -37,9 +38,11 @@ struct AddItemSheetView: View {
                 Section {
                     photoPickerAndPreviewSection
                 } header: {
-                    Text("Garment Photo")
+                    Text("Photo")
                 } footer: {
-                    Text("Apple Neural Engine isolates the garment cutout instantly and automatically removes backgrounds on-device.")
+                    if rawImageData == nil {
+                        Text("The background is removed on your device.")
+                    }
                 }
 
                 // Section 2: On-Device AI Scan / Suggestion Card (Appears on User Approval)
@@ -47,11 +50,10 @@ struct AddItemSheetView: View {
                     Section {
                         HStack(spacing: 12) {
                             ProgressView()
-                                .tint(.purple)
                             VStack(alignment: .leading, spacing: 2) {
-                                Text("Scanning with On-Device AI...")
+                                Text("Looking at your photo…")
                                     .font(.subheadline.weight(.semibold))
-                                Text("Identifying garment type and category")
+                                Text("Working out the name and category")
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
                             }
@@ -62,58 +64,47 @@ struct AddItemSheetView: View {
                     Section {
                         aiSuggestionApprovalView(suggestion: suggestion)
                     } header: {
-                        HStack(spacing: 6) {
-                            Image(systemName: "sparkles")
-                                .foregroundStyle(.purple)
-                            Text("Apple AI Recognition")
-                        }
-                    } footer: {
-                        HStack(spacing: 4) {
-                            Image(systemName: "cpu")
-                                .font(.caption2)
-                            Text(suggestion.source)
-                                .font(.caption2)
-                        }
+                        Text("Suggestion")
                     }
                 }
 
                 // Section 3: Garment metadata
                 Section {
-                    TextField("Name (e.g., Raw Denim Jacket)", text: $name)
+                    TextField("Name, e.g. Raw Denim Jacket", text: $name)
                         .autocorrectionDisabled()
 
                     Picker("Category", selection: $category) {
                         ForEach(GarmentCategory.allCases) { cat in
-                            Label(cat.rawValue, systemImage: cat.iconName)
+                            Label { Text(cat.rawValue) } icon: { cat.icon }
                                 .tag(cat)
                         }
                     }
                 } header: {
                     HStack {
-                        Text("Garment Details")
+                        Text("Details")
                         if aiSuggestionApplied {
                             Spacer()
                             HStack(spacing: 4) {
                                 Image(systemName: "sparkles")
-                                Text("Populated via AI")
+                                Text("Filled in from photo")
                             }
-                            .font(.caption2.weight(.semibold))
-                            .foregroundStyle(.purple)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
                         }
                     }
                 }
 
                 // Section 4: Purchase information
-                Section("Investment Details") {
+                Section("Purchase") {
                     HStack {
-                        Text("Purchase Price")
+                        Text("Price")
                         Spacer()
-                        Text(currencyManager.symbol)
-                            .foregroundStyle(.secondary)
-                        TextField("0.00", text: $purchasePriceText)
+                        TextField("0", text: $purchasePriceText)
                             .keyboardType(.decimalPad)
                             .multilineTextAlignment(.trailing)
-                            .frame(width: 100)
+                            .accessibilityLabel("Price")
+                        Text(currencyManager.symbol)
+                            .foregroundStyle(.secondary)
                     }
 
                     DatePicker("Date Purchased", selection: $purchaseDate, in: ...Date(), displayedComponents: .date)
@@ -121,24 +112,24 @@ struct AddItemSheetView: View {
 
                 // Section 5: Initial CPW preview
                 if let price = parsedPrice, price > 0 {
-                    Section("Starting Cost Per Wear") {
+                    Section("Cost per Wear") {
                         HStack {
                             VStack(alignment: .leading, spacing: 4) {
-                                Text("Cost Per Wear at 0 wears")
-                                    .font(.subheadline)
+                                Text("First wear")
+                                    .font(.footnote)
                                     .foregroundStyle(.secondary)
                                 Text(currencyManager.format(price))
-                                    .font(.title2.weight(.bold))
+                                    .font(.system(.title3, design: .rounded, weight: .bold))
                                     .foregroundStyle(thresholdManager.tier(for: price).color)
                             }
                             Spacer()
                             VStack(alignment: .trailing, spacing: 4) {
                                 Text("After 10 wears")
-                                    .font(.caption)
+                                    .font(.footnote)
                                     .foregroundStyle(.secondary)
                                 Text(currencyManager.format(price / 10.0))
-                                    .font(.subheadline.weight(.semibold))
-                                    .foregroundStyle(Color.accentColor)
+                                    .font(.system(.title3, design: .rounded, weight: .bold))
+                                    .foregroundStyle(thresholdManager.tier(for: price / 10.0).color)
                             }
                         }
                         .padding(.vertical, 4)
@@ -172,8 +163,8 @@ struct AddItemSheetView: View {
     private var photoPickerAndPreviewSection: some View {
         VStack(spacing: 12) {
             ZStack {
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .fill(Color(uiColor: .secondarySystemGroupedBackground))
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .fill(Color(uiColor: .tertiarySystemGroupedBackground))
                     .frame(height: 220)
 
                 if isSegmenting {
@@ -190,13 +181,12 @@ struct AddItemSheetView: View {
                         .scaledToFit()
                         .padding(12)
                         .frame(maxHeight: 200)
-                        .shadow(color: .black.opacity(0.08), radius: 8, x: 0, y: 4)
                 } else {
-                    VStack(spacing: 8) {
-                        Image(systemName: "camera.viewfinder")
-                            .font(.system(size: 44))
-                            .foregroundStyle(Color.accentColor)
-                        Text("Select a photo of your garment")
+                    VStack(spacing: 10) {
+                        Image(systemName: "tshirt")
+                            .font(.largeTitle)
+                            .foregroundStyle(.secondary)
+                        Text("A photo makes it easier to spot")
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                     }
@@ -214,13 +204,8 @@ struct AddItemSheetView: View {
                         rawImageData == nil ? "Choose Photo" : "Change Photo",
                         systemImage: "photo.badge.plus"
                     )
-                    .font(.subheadline.weight(.semibold))
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 10)
-                    .background(Color.accentColor.opacity(0.12))
-                    .foregroundStyle(Color.accentColor)
-                    .clipShape(RoundedRectangle(cornerRadius: 12))
                 }
+                .buttonStyle(TintedActionButtonStyle())
 
                 if let data = rawImageData, let img = UIImage(data: data), !isAIScanning {
                     Button {
@@ -228,35 +213,25 @@ struct AddItemSheetView: View {
                             await analyzeGarmentWithAI(image: img)
                         }
                     } label: {
-                        HStack(spacing: 4) {
-                            Image(systemName: "sparkles")
-                            Text("Scan AI")
-                        }
-                        .font(.subheadline.weight(.semibold))
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 10)
-                        .background(Color.purple.opacity(0.12))
-                        .foregroundStyle(.purple)
-                        .clipShape(RoundedRectangle(cornerRadius: 12))
+                        Label("Identify", systemImage: "sparkles")
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(TintedActionButtonStyle(fillsWidth: false))
                 }
             }
 
-            if segmentationFailed && rawImageData != nil {
-                HStack(spacing: 6) {
-                    Image(systemName: "info.circle")
-                        .foregroundStyle(.orange)
-                    Text("Background removal unavailable for this image. Original photo will be saved.")
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                }
-                .padding(.horizontal, 4)
-            } else if segmentedCutoutData != nil {
-                Toggle("Use original photo instead of cutout", isOn: $showOriginalInstead)
-                    .font(.caption)
+            if let photoError {
+                Label(photoError, systemImage: "exclamationmark.triangle.fill")
+                    .font(.footnote)
+                    .foregroundStyle(Color.tierLow)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            } else if segmentationFailed && rawImageData != nil {
+                Label("Couldn't separate the garment, so the full photo will be used.", systemImage: "info.circle")
+                    .font(.footnote)
                     .foregroundStyle(.secondary)
-                    .padding(.horizontal, 4)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            } else if segmentedCutoutData != nil {
+                Toggle("Keep background", isOn: $showOriginalInstead)
+                    .font(.subheadline)
             }
         }
     }
@@ -269,30 +244,22 @@ struct AddItemSheetView: View {
                     Circle()
                         .fill(suggestion.category.color.opacity(0.15))
                         .frame(width: 44, height: 44)
-                    Image(systemName: suggestion.category.iconName)
+                    suggestion.category.icon
                         .font(.system(size: 20, weight: .semibold))
                         .foregroundStyle(suggestion.category.color)
                 }
+                .accessibilityHidden(true)
 
                 VStack(alignment: .leading, spacing: 3) {
                     Text(suggestion.name)
                         .font(.subheadline.weight(.bold))
                         .foregroundStyle(.primary)
 
-                    HStack(spacing: 6) {
-                        Text(suggestion.category.rawValue)
-                            .font(.caption.weight(.medium))
-                            .foregroundStyle(suggestion.category.color)
-
-                        if !suggestion.color.isEmpty {
-                            Text("•")
-                                .font(.caption2)
-                                .foregroundStyle(.secondary)
-                            Text(suggestion.color)
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
-                    }
+                    Text(suggestion.color.isEmpty
+                         ? suggestion.category.rawValue
+                         : "\(suggestion.category.rawValue), \(suggestion.color.lowercased())")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
                 }
 
                 Spacer()
@@ -302,11 +269,8 @@ struct AddItemSheetView: View {
                         Image(systemName: "checkmark.circle.fill")
                         Text("Applied")
                     }
-                    .font(.caption2.weight(.bold))
-                    .foregroundStyle(.green)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 4)
-                    .background(Color.green.opacity(0.12), in: Capsule())
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(Color.tierHigh)
                 }
             }
 
@@ -315,24 +279,9 @@ struct AddItemSheetView: View {
                     Button {
                         applyAISuggestion(suggestion)
                     } label: {
-                        HStack(spacing: 6) {
-                            Image(systemName: "sparkles")
-                            Text("Use Suggestion")
-                        }
-                        .font(.subheadline.weight(.semibold))
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 9)
-                        .background(
-                            LinearGradient(
-                                colors: [.purple, .blue],
-                                startPoint: .leading,
-                                endPoint: .trailing
-                            )
-                        )
-                        .foregroundStyle(.white)
-                        .clipShape(RoundedRectangle(cornerRadius: 10))
+                        Text("Use Suggestion")
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(TintedActionButtonStyle())
 
                     Button {
                         withAnimation {
@@ -341,11 +290,10 @@ struct AddItemSheetView: View {
                     } label: {
                         Text("Dismiss")
                             .font(.subheadline)
-                            .padding(.horizontal, 14)
-                            .padding(.vertical, 9)
-                            .background(Color(uiColor: .tertiarySystemFill))
                             .foregroundStyle(.secondary)
-                            .clipShape(RoundedRectangle(cornerRadius: 10))
+                            .frame(minHeight: 44)
+                            .padding(.horizontal, 10)
+                            .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                 }
@@ -373,101 +321,68 @@ struct AddItemSheetView: View {
     }
 
     private var parsedPrice: Double? {
-        Double(purchasePriceText.replacingOccurrences(of: ",", with: "."))
+        PriceInput.parse(purchasePriceText)
     }
 
     private var canSave: Bool {
         !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
-        (parsedPrice != nil && (parsedPrice ?? 0) >= 0) &&
+        parsedPrice != nil &&
         !isSegmenting
     }
 
     // MARK: - Vision & AI Processing Pipeline
     private func processSelectedPhoto(_ item: PhotosPickerItem?) async {
-        guard let item = item else { return }
+        guard let item else { return }
 
-        await MainActor.run {
-            isSegmenting = true
-            segmentationStatusMessage = "Reading image data..."
-            segmentationFailed = false
-            aiSuggestion = nil
-            aiSuggestionDismissed = false
-            aiSuggestionApplied = false
+        isSegmenting = true
+        segmentationStatusMessage = "Loading photo…"
+        segmentationFailed = false
+        photoError = nil
+        aiSuggestion = nil
+        aiSuggestionDismissed = false
+        aiSuggestionApplied = false
+        showOriginalInstead = false
+
+        let data = try? await item.loadTransferable(type: Data.self)
+
+        // A newer photo was picked while this one loaded; its own run takes over from here.
+        guard selectedPhotoItem == item else { return }
+
+        guard let data, let image = UIImage(data: data) else {
+            isSegmenting = false
+            photoError = "That photo couldn't be opened. Try another one."
+            return
         }
 
-        do {
-            guard let data = try await item.loadTransferable(type: Data.self) else {
-                await MainActor.run {
-                    isSegmenting = false
-                    segmentationStatusMessage = ""
-                }
-                return
-            }
+        rawImageData = data
+        segmentedCutoutData = nil
+        segmentationStatusMessage = "Removing the background…"
+        isAIScanning = true
 
-            guard let uiImage = UIImage(data: data) else {
-                await MainActor.run {
-                    isSegmenting = false
-                    segmentationStatusMessage = ""
-                }
-                return
-            }
+        // Run foreground segmentation and garment analysis concurrently
+        async let segmentationTask = segmenter.extractForegroundWithFallback(from: data)
+        async let suggestionTask = OutfitAnalysisService.shared.analyzeSingleGarment(image: image)
 
-            await MainActor.run {
-                self.rawImageData = data
-                self.segmentationStatusMessage = "Neural Engine isolating garment..."
-                self.isAIScanning = true
-            }
+        let segmentation = await segmentationTask
+        guard selectedPhotoItem == item else { return }
+        segmentedCutoutData = segmentation.data
+        segmentationFailed = !segmentation.wasSegmented
+        isSegmenting = false
 
-            // Run foreground segmentation and AI garment analysis concurrently
-            async let segmentationTask = segmenter.extractForegroundWithFallback(from: data)
-            async let aiScanTask = OutfitAnalysisService.shared.analyzeSingleGarment(image: uiImage)
-
-            let segResult = await segmentationTask
-
-            await MainActor.run {
-                self.segmentedCutoutData = segResult.data
-                self.segmentationFailed = !segResult.wasSegmented
-                self.isSegmenting = false
-                self.segmentationStatusMessage = ""
-            }
-
-            let detectedAI = await aiScanTask
-
-            await MainActor.run {
-                self.aiSuggestion = detectedAI
-                self.isAIScanning = false
-                self.aiSuggestionApplied = false
-
-                let generator = UINotificationFeedbackGenerator()
-                generator.notificationOccurred(.success)
-            }
-        } catch {
-            await MainActor.run {
-                self.isSegmenting = false
-                self.isAIScanning = false
-                self.segmentationFailed = true
-                self.segmentationStatusMessage = ""
-            }
-        }
+        let suggestion = await suggestionTask
+        guard selectedPhotoItem == item else { return }
+        aiSuggestion = suggestion
+        isAIScanning = false
+        UINotificationFeedbackGenerator().notificationOccurred(.success)
     }
 
     private func analyzeGarmentWithAI(image: UIImage) async {
-        await MainActor.run {
-            isAIScanning = true
-            aiSuggestionDismissed = false
-        }
-
-        let result = await OutfitAnalysisService.shared.analyzeSingleGarment(image: image)
-
-        await MainActor.run {
-            self.aiSuggestion = result
-            self.isAIScanning = false
-            self.aiSuggestionDismissed = false
-            self.aiSuggestionApplied = false
-
-            let generator = UINotificationFeedbackGenerator()
-            generator.notificationOccurred(.success)
-        }
+        isAIScanning = true
+        aiSuggestionDismissed = false
+        aiSuggestionApplied = false
+        aiSuggestion = await OutfitAnalysisService.shared.analyzeSingleGarment(image: image)
+        isAIScanning = false
+        UINotificationFeedbackGenerator().notificationOccurred(.success)
     }
 
     private func saveItem() {

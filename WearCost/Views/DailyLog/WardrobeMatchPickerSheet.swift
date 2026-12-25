@@ -59,7 +59,7 @@ struct WardrobeMatchPickerSheet: View {
                     .padding(.bottom, 8)
 
                 // Category Filter Pills
-                categoryFilterRow
+                CategoryFilterBar(items: wardrobeItems, selection: $selectedCategory)
                     .padding(.bottom, 8)
 
                 Divider()
@@ -73,16 +73,9 @@ struct WardrobeMatchPickerSheet: View {
 
                         // Section Header
                         HStack {
-                            Text("Wardrobe Items")
-                                .font(.caption.weight(.bold))
-                                .foregroundStyle(.secondary)
-                                .textCase(.uppercase)
-
+                            Text("Your garments")
+                                .font(.subheadline.weight(.semibold))
                             Spacer()
-
-                            Text("\(filteredItems.count) available")
-                                .font(.caption2)
-                                .foregroundStyle(.secondary)
                         }
                         .padding(.horizontal, 4)
                         .padding(.top, 8)
@@ -113,7 +106,7 @@ struct WardrobeMatchPickerSheet: View {
                 }
             }
             .background(Color(uiColor: .systemGroupedBackground))
-            .navigationTitle("Match Wardrobe Item")
+            .navigationTitle("Match to Wardrobe")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -136,14 +129,14 @@ struct WardrobeMatchPickerSheet: View {
                 Circle()
                     .fill(garment.category.color.opacity(0.15))
                     .frame(width: 42, height: 42)
-                Image(systemName: garment.category.iconName)
+                garment.category.icon
                     .font(.system(size: 18, weight: .semibold))
                     .foregroundStyle(garment.category.color)
             }
 
             VStack(alignment: .leading, spacing: 2) {
-                Text("DETECTED PIECE")
-                    .font(.system(size: 10, weight: .heavy))
+                Text("In your photo")
+                    .font(.caption)
                     .foregroundStyle(.secondary)
 
                 Text(garment.name)
@@ -179,7 +172,7 @@ struct WardrobeMatchPickerSheet: View {
                 .foregroundStyle(.secondary)
                 .font(.subheadline)
 
-            TextField("Search by item name or category...", text: $searchText)
+            TextField("Search your wardrobe", text: $searchText)
                 .font(.subheadline)
                 .autocorrectionDisabled()
 
@@ -192,59 +185,12 @@ struct WardrobeMatchPickerSheet: View {
                         .font(.subheadline)
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel("Clear search")
             }
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 9)
         .background(Color(uiColor: .tertiarySystemFill), in: RoundedRectangle(cornerRadius: 12))
-    }
-
-    // MARK: - Category Filter Row
-
-    private var categoryFilterRow: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                Button {
-                    selectedCategory = nil
-                } label: {
-                    Text("All (\(wardrobeItems.count))")
-                        .font(.caption.weight(.semibold))
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 6)
-                        .background(selectedCategory == nil ? Color.accentColor : Color(uiColor: .secondarySystemGroupedBackground))
-                        .foregroundStyle(selectedCategory == nil ? .white : .primary)
-                        .clipShape(Capsule())
-                }
-                .buttonStyle(.plain)
-
-                ForEach(GarmentCategory.allCases) { cat in
-                    let count = wardrobeItems.filter { $0.category.caseInsensitiveCompare(cat.rawValue) == .orderedSame }.count
-                    let isSelected = selectedCategory?.caseInsensitiveCompare(cat.rawValue) == .orderedSame
-
-                    Button {
-                        if isSelected {
-                            selectedCategory = nil
-                        } else {
-                            selectedCategory = cat.rawValue
-                        }
-                    } label: {
-                        HStack(spacing: 4) {
-                            Image(systemName: cat.iconName)
-                                .font(.system(size: 11))
-                            Text("\(cat.rawValue) (\(count))")
-                        }
-                        .font(.caption.weight(.semibold))
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 6)
-                        .background(isSelected ? cat.color : Color(uiColor: .secondarySystemGroupedBackground))
-                        .foregroundStyle(isSelected ? .white : .primary)
-                        .clipShape(Capsule())
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
-            .padding(.horizontal, 16)
-        }
     }
 
     // MARK: - Create as New Item Card
@@ -256,20 +202,20 @@ struct WardrobeMatchPickerSheet: View {
             HStack(spacing: 14) {
                 ZStack {
                     RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .fill(Color.blue.opacity(0.12))
+                        .fill(Color.accentColor.opacity(0.12))
                         .frame(width: 54, height: 54)
 
                     Image(systemName: "plus.circle.fill")
                         .font(.system(size: 26))
-                        .foregroundStyle(.blue)
+                        .foregroundStyle(Color.accentColor)
                 }
 
                 VStack(alignment: .leading, spacing: 3) {
-                    Text("Create as New Garment")
+                    Text("Add as a new garment")
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(.primary)
 
-                    Text("Don't link — auto-create this piece in your wardrobe")
+                    Text("It isn't in your wardrobe yet")
                         .font(.caption2)
                         .foregroundStyle(.secondary)
                         .lineLimit(2)
@@ -280,7 +226,7 @@ struct WardrobeMatchPickerSheet: View {
                 if currentlyMatchedItemID == nil {
                     Image(systemName: "checkmark.circle.fill")
                         .font(.title3)
-                        .foregroundStyle(.blue)
+                        .foregroundStyle(Color.accentColor)
                 } else {
                     Circle()
                         .strokeBorder(Color.secondary.opacity(0.3), lineWidth: 1.5)
@@ -291,11 +237,11 @@ struct WardrobeMatchPickerSheet: View {
             .padding(.vertical, 10)
             .background(
                 RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .fill(currentlyMatchedItemID == nil ? Color.blue.opacity(0.08) : Color(uiColor: .secondarySystemGroupedBackground))
+                    .fill(currentlyMatchedItemID == nil ? Color.accentColor.opacity(0.08) : Color(uiColor: .secondarySystemGroupedBackground))
             )
             .overlay(
                 RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .stroke(currentlyMatchedItemID == nil ? Color.blue.opacity(0.35) : Color.clear, lineWidth: 1.5)
+                    .stroke(currentlyMatchedItemID == nil ? Color.accentColor.opacity(0.35) : Color.clear, lineWidth: 1.5)
             )
         }
         .buttonStyle(.plain)
@@ -312,7 +258,7 @@ struct WardrobeMatchPickerSheet: View {
             Text("No matching items found")
                 .font(.headline)
 
-            Text("Try searching for a different keyword or selecting 'All' categories.")
+            Text("Try another word or a different category.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
@@ -359,80 +305,20 @@ struct WardrobePickerRow: View {
     var body: some View {
         HStack(spacing: 14) {
             // Article Photo with Category Fallback
-            ZStack {
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .fill(Color(uiColor: .tertiarySystemGroupedBackground))
-                    .frame(width: 54, height: 54)
-
-                if let imageData = item.imageData, let uiImage = UIImage(data: imageData) {
-                    Image(uiImage: uiImage)
-                        .resizable()
-                        .scaledToFill()
-                        .frame(width: 54, height: 54)
-                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                } else {
-                    Image(systemName: item.garmentCategory.iconName)
-                        .font(.system(size: 24))
-                        .foregroundStyle(item.garmentCategory.color)
-                }
-            }
-            .overlay(
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .stroke(isSelected ? Color.green : Color.black.opacity(0.06), lineWidth: isSelected ? 2 : 1)
-            )
+            GarmentTile(item: item, height: 54, width: 54)
 
             // Item Details
             VStack(alignment: .leading, spacing: 4) {
-                HStack(spacing: 6) {
-                    Text(item.name)
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(.primary)
-                        .lineLimit(1)
+                Text(item.name)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.primary)
 
-                    if let other = otherPieceName {
-                        Text("Used for \(other)")
-                            .font(.system(size: 9, weight: .bold))
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 2)
-                            .background(Color.orange.opacity(0.15))
-                            .foregroundStyle(.orange)
-                            .clipShape(Capsule())
-                            .lineLimit(1)
-                    }
-                }
-
-                HStack(spacing: 6) {
-                    // Category Badge
-                    HStack(spacing: 3) {
-                        Image(systemName: item.garmentCategory.iconName)
-                            .font(.system(size: 9))
-                        Text(item.category)
-                            .font(.caption2.weight(.medium))
-                    }
-                    .padding(.horizontal, 6)
-                    .padding(.vertical, 2)
-                    .background(item.garmentCategory.color.opacity(0.12))
-                    .foregroundStyle(item.garmentCategory.color)
-                    .clipShape(Capsule())
-
-                    Text("•")
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-
-                    // CPW
-                    Text("\(currencyManager.format(item.costPerWear))/wear")
-                        .font(.caption.weight(.bold))
-                        .foregroundStyle(item.utilityTier.color)
-
-                    Text("•")
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-
-                    Text("\(item.totalWears)w")
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                }
+                Text(otherPieceName.map { "Already matched to \($0)" }
+                     ?? "\(currencyManager.format(item.costPerWear)) per wear, \(item.totalWears.counted("wear"))")
+                    .font(.footnote)
+                    .foregroundStyle(otherPieceName == nil ? AnyShapeStyle(.secondary) : AnyShapeStyle(Color.tierModerate))
             }
+            .lineLimit(1)
 
             Spacer()
 
@@ -440,7 +326,7 @@ struct WardrobePickerRow: View {
             if isSelected {
                 Image(systemName: "checkmark.circle.fill")
                     .font(.title3)
-                    .foregroundStyle(.green)
+                    .foregroundStyle(Color.accentColor)
             } else {
                 Circle()
                     .strokeBorder(Color.secondary.opacity(0.3), lineWidth: 1.5)
@@ -451,11 +337,11 @@ struct WardrobePickerRow: View {
         .padding(.vertical, 10)
         .background(
             RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .fill(isSelected ? Color.green.opacity(0.08) : Color(uiColor: .secondarySystemGroupedBackground))
+                .fill(isSelected ? Color.accentColor.opacity(0.08) : Color(uiColor: .secondarySystemGroupedBackground))
         )
         .overlay(
             RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .stroke(isSelected ? Color.green.opacity(0.35) : Color.clear, lineWidth: 1.5)
+                .stroke(isSelected ? Color.accentColor.opacity(0.35) : Color.clear, lineWidth: 1.5)
         )
     }
 }

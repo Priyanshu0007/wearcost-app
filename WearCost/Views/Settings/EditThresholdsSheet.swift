@@ -8,7 +8,6 @@ struct EditThresholdsSheet: View {
 
     @State private var highText: String = ""
     @State private var moderateText: String = ""
-    @State private var showingResetAlert = false
 
     var body: some View {
         NavigationStack {
@@ -16,11 +15,11 @@ struct EditThresholdsSheet: View {
                 // Section 1: Overview Explanation
                 Section {
                     VStack(alignment: .leading, spacing: 8) {
-                        Text("Customize Utility Thresholds")
+                        Text("What counts as good value?")
                             .font(.headline)
 
-                        Text("Set the Cost-Per-Wear (CPW) price targets that define when a garment transitions between High, Moderate, and Low utility for your personal budget and chosen currency.")
-                            .font(.caption)
+                        Text("Set the cost per wear at which a garment moves between high, moderate and low utility.")
+                            .font(.subheadline)
                             .foregroundStyle(.secondary)
                     }
                     .padding(.vertical, 4)
@@ -32,9 +31,9 @@ struct EditThresholdsSheet: View {
                     VStack(alignment: .leading, spacing: 6) {
                         HStack {
                             Circle()
-                                .fill(Color.green)
+                                .fill(Color.tierHigh)
                                 .frame(width: 10, height: 10)
-                            Text("High Utility Cutoff (Max CPW)")
+                            Text("High utility below")
                                 .font(.subheadline.weight(.semibold))
                         }
 
@@ -53,7 +52,9 @@ struct EditThresholdsSheet: View {
                                     adjustHigh(by: -stepAmount)
                                 } label: {
                                     Image(systemName: "minus.circle.fill")
-                                        .font(.title3)
+                                        .font(.title2)
+                                        .frame(width: 40, height: 44)
+                                        .accessibilityLabel("Lower cutoff")
                                         .foregroundStyle(.secondary)
                                 }
                                 .buttonStyle(.plain)
@@ -62,15 +63,17 @@ struct EditThresholdsSheet: View {
                                     adjustHigh(by: stepAmount)
                                 } label: {
                                     Image(systemName: "plus.circle.fill")
-                                        .font(.title3)
+                                        .font(.title2)
+                                        .frame(width: 40, height: 44)
+                                        .accessibilityLabel("Raise cutoff")
                                         .foregroundStyle(Color.accentColor)
                                 }
                                 .buttonStyle(.plain)
                             }
                         }
 
-                        Text("Items below this CPW are classified as High Utility.")
-                            .font(.caption2)
+                        Text("Garments under this cost per wear are high utility.")
+                            .font(.footnote)
                             .foregroundStyle(.secondary)
                     }
                     .padding(.vertical, 4)
@@ -79,9 +82,9 @@ struct EditThresholdsSheet: View {
                     VStack(alignment: .leading, spacing: 6) {
                         HStack {
                             Circle()
-                                .fill(Color.orange)
+                                .fill(Color.tierModerate)
                                 .frame(width: 10, height: 10)
-                            Text("Moderate Utility Cutoff (Max CPW)")
+                            Text("Moderate utility up to")
                                 .font(.subheadline.weight(.semibold))
                         }
 
@@ -100,7 +103,9 @@ struct EditThresholdsSheet: View {
                                     adjustModerate(by: -stepAmount)
                                 } label: {
                                     Image(systemName: "minus.circle.fill")
-                                        .font(.title3)
+                                        .font(.title2)
+                                        .frame(width: 40, height: 44)
+                                        .accessibilityLabel("Lower cutoff")
                                         .foregroundStyle(.secondary)
                                 }
                                 .buttonStyle(.plain)
@@ -109,65 +114,67 @@ struct EditThresholdsSheet: View {
                                     adjustModerate(by: stepAmount)
                                 } label: {
                                     Image(systemName: "plus.circle.fill")
-                                        .font(.title3)
+                                        .font(.title2)
+                                        .frame(width: 40, height: 44)
+                                        .accessibilityLabel("Raise cutoff")
                                         .foregroundStyle(Color.accentColor)
                                 }
                                 .buttonStyle(.plain)
                             }
                         }
 
-                        Text("Items with CPW between High and Moderate are Moderate Utility. Items above this are Low Utility.")
-                            .font(.caption2)
+                        Text("Garments above this are low utility.")
+                            .font(.footnote)
                             .foregroundStyle(.secondary)
                     }
                     .padding(.vertical, 4)
                 } header: {
-                    Text("Formula Cutoff Values")
+                    Text("Cutoffs")
                 } footer: {
                     if !isValid {
-                        Text("Moderate utility cutoff must be strictly greater than High utility cutoff, and both must be positive.")
-                            .foregroundStyle(.red)
+                        Text("The moderate cutoff has to be higher than the high cutoff, and both above zero.")
+                            .foregroundStyle(Color.tierLow)
                     }
                 }
 
                 // Section 3: Live Preview
-                Section("Live Formula Preview") {
+                Section("Preview") {
                     let highVal = parsedHigh ?? thresholdManager.highThreshold
                     let modVal = parsedModerate ?? thresholdManager.moderateThreshold
 
                     HStack {
-                        Circle().fill(Color.green).frame(width: 10, height: 10)
+                        Circle().fill(Color.tierHigh).frame(width: 10, height: 10)
                         Text("High Utility")
                             .font(.subheadline.weight(.medium))
                         Spacer()
                         Text("< \(currencyManager.format(highVal)) / wear")
                             .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(.green)
+                            .foregroundStyle(Color.tierHigh)
                     }
 
                     HStack {
-                        Circle().fill(Color.orange).frame(width: 10, height: 10)
+                        Circle().fill(Color.tierModerate).frame(width: 10, height: 10)
                         Text("Moderate Utility")
                             .font(.subheadline.weight(.medium))
                         Spacer()
                         Text("\(currencyManager.format(highVal)) – \(currencyManager.format(modVal)) / wear")
                             .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(.orange)
+                            .foregroundStyle(Color.tierModerate)
                     }
 
                     HStack {
-                        Circle().fill(Color.red).frame(width: 10, height: 10)
+                        Circle().fill(Color.tierLow).frame(width: 10, height: 10)
                         Text("Low Utility")
                             .font(.subheadline.weight(.medium))
                         Spacer()
                         Text("> \(currencyManager.format(modVal)) / wear")
                             .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(.red)
+                            .foregroundStyle(Color.tierLow)
                     }
                 }
 
                 // Section 4: Presets & Defaults
-                Section("Presets & Suggestions") {
+                Section("Suggested") {
                     let recommended = ThresholdManager.recommendedDefaults(for: currencyManager.selectedCurrencyCode)
                     Button {
                         applyValues(high: recommended.high, moderate: recommended.moderate)
@@ -177,26 +184,13 @@ struct EditThresholdsSheet: View {
                                 .foregroundStyle(Color.accentColor)
                             Text("Recommended for \(currencyManager.selectedCurrencyCode)")
                             Spacer()
-                            Text("(\(currencyManager.format(recommended.high, includeDecimals: false)) / \(currencyManager.format(recommended.moderate, includeDecimals: false)))")
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-
-                    Button {
-                        applyValues(high: 2.0, moderate: 10.0)
-                    } label: {
-                        HStack {
-                            Image(systemName: "arrow.counterclockwise")
-                                .foregroundStyle(.secondary)
-                            Text("Standard Baseline Defaults")
-                            Spacer()
-                            Text("(\(currencyManager.symbol)2.00 / \(currencyManager.symbol)10.00)")
+                            Text("\(currencyManager.formatShort(recommended.high)) and \(currencyManager.formatShort(recommended.moderate))")
                                 .foregroundStyle(.secondary)
                         }
                     }
                 }
             }
-            .navigationTitle("Utility Thresholds")
+            .navigationTitle("Edit Tiers")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -219,11 +213,11 @@ struct EditThresholdsSheet: View {
     }
 
     private var parsedHigh: Double? {
-        Double(highText.replacingOccurrences(of: ",", with: "."))
+        PriceInput.parse(highText)
     }
 
     private var parsedModerate: Double? {
-        Double(moderateText.replacingOccurrences(of: ",", with: "."))
+        PriceInput.parse(moderateText)
     }
 
     private var isValid: Bool {
@@ -270,7 +264,7 @@ struct EditThresholdsSheet: View {
         if value.truncatingRemainder(dividingBy: 1) == 0 {
             return String(format: "%.0f", value)
         } else {
-            return String(format: "%.2f", value)
+            return value.formatted(.number.precision(.fractionLength(2)).grouping(.never))
         }
     }
 

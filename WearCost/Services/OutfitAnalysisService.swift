@@ -6,12 +6,23 @@ import Vision
 
 // MARK: - Generable Types for Apple AI FoundationModels
 
+/// Properties are generated in order: naming the subject first grounds the yes/no answer.
+@Generable
+struct PhotoSubjectCheck {
+    @Guide(description: "What the photo shows, in under eight words")
+    var subject: String
+
+    @Guide(description: "True only if clothing, shoes or a dressed person is clearly visible. False for landscapes, plants, food, animals, buildings and other objects.")
+    var showsClothing: Bool
+}
+
 @Generable
 struct DetectedOutfitAnalysis {
     @Guide(description: "A short, stylish summary of the outfit, e.g. 'Casual Streetwear' or 'Classic Navy Blazer & White Chinos'")
     var outfitSummary: String
 
-    @Guide(description: "List of distinct garments, shoes, or accessories detected in the outfit photo")
+    // Without a maximum the model can keep inventing entries for a photo with no clothes in it.
+    @Guide(description: "Distinct garments, shoes, or accessories clearly visible in the photo, each listed once. Empty if there is no clothing.", .maximumCount(8))
     var detectedGarments: [DetectedGarment]
 }
 
@@ -65,6 +76,8 @@ struct IdentifiedGarment: Identifiable, Hashable {
     var color: String
     var matchedWardrobeItemID: UUID?
     var isSelected: Bool
+    /// Price for pieces that get added to the wardrobe, as typed by the user.
+    var priceText: String = ""
 
     init(
         id: UUID = UUID(),
@@ -86,20 +99,6 @@ struct IdentifiedGarment: Identifiable, Hashable {
 struct IdentifiedOutfitResult {
     var summary: String
     var garments: [IdentifiedGarment]
-    var isAiGenerated: Bool
-    var statusNote: String
-
-    init(
-        summary: String,
-        garments: [IdentifiedGarment],
-        isAiGenerated: Bool = true,
-        statusNote: String = "Identified with Apple Foundation Models"
-    ) {
-        self.summary = summary
-        self.garments = garments
-        self.isAiGenerated = isAiGenerated
-        self.statusNote = statusNote
-    }
 }
 
 // MARK: - Outfit Analysis Service
@@ -133,19 +132,6 @@ final class OutfitAnalysisService {
     ) async throws -> DetectedSingleGarmentResult? {
         guard let cgImage = image.cgImage else { return nil }
 
-        let orientation: CGImagePropertyOrientation
-        switch image.imageOrientation {
-        case .up: orientation = .up
-        case .down: orientation = .down
-        case .left: orientation = .left
-        case .right: orientation = .right
-        case .upMirrored: orientation = .upMirrored
-        case .downMirrored: orientation = .downMirrored
-        case .leftMirrored: orientation = .leftMirrored
-        case .rightMirrored: orientation = .rightMirrored
-        @unknown default: orientation = .up
-        }
-
         let instructions = """
         You are an expert personal stylist and wardrobe recognition AI.
         Examine this garment photo closely.
@@ -158,12 +144,13 @@ final class OutfitAnalysisService {
             """
             Analyze this single garment image and determine its name, category, and color.
             """
-            Attachment(cgImage, orientation: orientation)
+            Attachment(cgImage, orientation: image.cgOrientation)
         }
 
         let response = try await session.respond(
             to: prompt,
-            generating: DetectedSingleGarmentAnalysis.self
+            generating: DetectedSingleGarmentAnalysis.self,
+            options: GenerationOptions(maximumResponseTokens: 200)
         )
 
         let analysis = response.content
@@ -171,7 +158,7 @@ final class OutfitAnalysisService {
         let trimmedName = analysis.name.trimmingCharacters(in: .whitespacesAndNewlines)
 
         return DetectedSingleGarmentResult(
-            name: trimmedName.isEmpty ? "New Garment" : trimmedName,
+            name: trimmedName.isEmpty ? "New garment" : trimmedName,
             category: cat,
             color: analysis.color,
             source: "Apple Foundation Models"
@@ -182,115 +169,16 @@ final class OutfitAnalysisService {
         let visionLabels = await classifyImageWithVision(image: image)
         let dominantColor = detectDominantColor(in: image)
 
-        // Rule-based classification mapping based on top Vision labels
-        var detectedCategory: GarmentCategory = .tops
-        var detectedTitle = ""
-
-        for label in visionLabels {
-            let l = label.lowercased()
-            // Outerwear check
-            if l.contains("jacket") || l.contains("coat") || l.contains("blazer") || l.contains("parka") || l.contains("windbreaker") || l.contains("vest") || l.contains("cardigan") {
-                detectedCategory = .outerwear
-                if l.contains("denim jacket") || (l.contains("denim") && l.contains("jacket")) {
-                    detectedTitle = "Denim Jacket"
-                } else if l.contains("leather jacket") {
-                    detectedTitle = "Leather Jacket"
-                } else if l.contains("blazer") {
-                    detectedTitle = "Tailored Blazer"
-                } else if l.contains("cardigan") {
-                    detectedTitle = "Knit Cardigan"
-                } else if l.contains("coat") {
-                    detectedTitle = "Overcoat"
-                } else {
-                    detectedTitle = "Jacket"
-                }
-                break
-            }
-
-            // Footwear check
-            if l.contains("sneaker") || l.contains("shoe") || l.contains("boot") || l.contains("sandal") || l.contains("loafer") || l.contains("footwear") {
-                detectedCategory = .footwear
-                if l.contains("sneaker") || l.contains("running shoe") {
-                    detectedTitle = "Sneakers"
-                } else if l.contains("boot") {
-                    detectedTitle = "Boots"
-                } else if l.contains("loafer") {
-                    detectedTitle = "Leather Loafers"
-                } else if l.contains("sandal") {
-                    detectedTitle = "Sandals"
-                } else {
-                    detectedTitle = "Shoes"
-                }
-                break
-            }
-
-            // Bottoms check
-            if l.contains("jean") || l.contains("denim") || l.contains("pant") || l.contains("trouser") || l.contains("chino") || l.contains("short") || l.contains("skirt") {
-                detectedCategory = .bottoms
-                if l.contains("jean") || l.contains("denim") {
-                    detectedTitle = "Denim Jeans"
-                } else if l.contains("short") {
-                    detectedTitle = "Casual Shorts"
-                } else if l.contains("skirt") {
-                    detectedTitle = "Skirt"
-                } else if l.contains("chino") {
-                    detectedTitle = "Chino Trousers"
-                } else {
-                    detectedTitle = "Trousers"
-                }
-                break
-            }
-
-            // Tops check
-            if l.contains("shirt") || l.contains("t-shirt") || l.contains("tee") || l.contains("sweater") || l.contains("hoodie") || l.contains("sweatshirt") || l.contains("jersey") || l.contains("polo") || l.contains("top") || l.contains("blouse") {
-                detectedCategory = .tops
-                if l.contains("sweater") {
-                    detectedTitle = "Knit Sweater"
-                } else if l.contains("hoodie") || l.contains("sweatshirt") {
-                    detectedTitle = "Hoodie"
-                } else if l.contains("polo") {
-                    detectedTitle = "Polo Shirt"
-                } else if l.contains("blouse") {
-                    detectedTitle = "Blouse"
-                } else if l.contains("t-shirt") || l.contains("tee") {
-                    detectedTitle = "T-Shirt"
-                } else {
-                    detectedTitle = "Button Shirt"
-                }
-                break
-            }
-
-            // Accessories check
-            if l.contains("hat") || l.contains("cap") || l.contains("beanie") || l.contains("scarf") || l.contains("sunglasses") || l.contains("glasses") || l.contains("bag") || l.contains("backpack") || l.contains("watch") || l.contains("belt") || l.contains("tie") {
-                detectedCategory = .accessories
-                if l.contains("cap") || l.contains("hat") || l.contains("beanie") {
-                    detectedTitle = "Hat / Cap"
-                } else if l.contains("sunglasses") || l.contains("glasses") {
-                    detectedTitle = "Sunglasses"
-                } else if l.contains("bag") || l.contains("backpack") {
-                    detectedTitle = "Bag"
-                } else if l.contains("scarf") {
-                    detectedTitle = "Scarf"
-                } else if l.contains("watch") {
-                    detectedTitle = "Watch"
-                } else {
-                    detectedTitle = "Accessory"
-                }
-                break
-            }
-        }
-
-        if detectedTitle.isEmpty {
-            detectedTitle = "Garment"
-        }
+        let detected = visionLabels.lazy.compactMap { self.garment(fromLabel: $0) }.first
+        let detectedTitle = detected?.name ?? "Garment"
 
         let fullName = dominantColor.isEmpty ? detectedTitle : "\(dominantColor) \(detectedTitle)"
 
         return DetectedSingleGarmentResult(
             name: fullName,
-            category: detectedCategory,
+            category: detected?.category ?? .tops,
             color: dominantColor,
-            source: "On-Device AI Vision"
+            source: "On-device Vision"
         )
     }
 
@@ -333,26 +221,36 @@ final class OutfitAnalysisService {
         let g = totalG / validPixelCount
         let b = totalB / validPixelCount
 
-        let brightness = (r * 299 + g * 587 + b * 114) / 1000
-        if brightness < 45 {
-            return "Black"
-        } else if brightness > 220 {
-            return "White"
-        } else if abs(r - g) < 15 && abs(g - b) < 15 && abs(r - b) < 15 {
-            return brightness > 140 ? "Light Gray" : "Charcoal"
-        } else if b > r + 20 && b > g + 10 {
-            return brightness < 100 ? "Navy Blue" : "Blue"
-        } else if r > g + 25 && r > b + 25 {
-            return brightness < 110 ? "Burgundy" : "Red"
-        } else if g > r + 15 && g > b + 15 {
-            return brightness < 120 ? "Olive Green" : "Green"
-        } else if r > 160 && g > 140 && b < 110 {
-            return "Beige"
-        } else if r > 100 && g > 70 && b < 60 {
-            return "Brown"
+        var hue: CGFloat = 0, saturation: CGFloat = 0, value: CGFloat = 0
+        UIColor(red: r / 255, green: g / 255, blue: b / 255, alpha: 1)
+            .getHue(&hue, saturation: &saturation, brightness: &value, alpha: nil)
+        let degrees = hue * 360
+
+        if value < 0.18 { return "Black" }
+        if saturation < 0.12 {
+            if value > 0.86 { return "White" }
+            return value > 0.55 ? "Light Gray" : "Charcoal"
         }
 
-        return ""
+        switch degrees {
+        case ..<18, 345...:
+            return value < 0.5 ? "Burgundy" : "Red"
+        case 18..<48:
+            if saturation < 0.45 && value > 0.6 { return "Beige" }
+            return value < 0.65 ? "Brown" : "Orange"
+        case 48..<70:
+            return value < 0.55 ? "Olive Green" : "Yellow"
+        case 70..<170:
+            return value < 0.45 ? "Olive Green" : "Green"
+        case 170..<200:
+            return "Teal"
+        case 200..<260:
+            return value < 0.45 ? "Navy Blue" : "Blue"
+        case 260..<300:
+            return "Purple"
+        default:
+            return "Pink"
+        }
     }
 
     /// Analyzes an outfit photo using Apple AI FoundationModels (LanguageModelSession)
@@ -388,17 +286,9 @@ final class OutfitAnalysisService {
             throw NSError(domain: "OutfitAnalysisService", code: -1, userInfo: [NSLocalizedDescriptionKey: "Invalid CGImage"])
         }
 
-        let orientation: CGImagePropertyOrientation
-        switch image.imageOrientation {
-        case .up: orientation = .up
-        case .down: orientation = .down
-        case .left: orientation = .left
-        case .right: orientation = .right
-        case .upMirrored: orientation = .upMirrored
-        case .downMirrored: orientation = .downMirrored
-        case .leftMirrored: orientation = .leftMirrored
-        case .rightMirrored: orientation = .rightMirrored
-        @unknown default: orientation = .up
+        // Asked on its own: next to a list of wardrobe pieces the model "finds" them in any photo.
+        guard try await showsClothing(cgImage, orientation: image.cgOrientation) else {
+            return IdentifiedOutfitResult(summary: "", garments: [])
         }
 
         // Build candidate list string
@@ -413,7 +303,8 @@ final class OutfitAnalysisService {
         You are an expert personal stylist and wardrobe recognition AI.
         Carefully examine the person's outfit in the provided photo.
         Identify all distinct items of clothing they are wearing (tops, bottoms, footwear, outerwear, accessories).
-        If the user has candidate items in their wardrobe, match detected pieces to candidate IDs where appropriate.
+        Only list clothing you can actually see. If the photo shows no clothing, return an empty list.
+        If the user has candidate items in their wardrobe, match a detected piece to a candidate ID only when type and color both agree.
         """
 
         let session = LanguageModelSession(instructions: instructions)
@@ -426,12 +317,13 @@ final class OutfitAnalysisService {
 
             Identify each distinct garment or accessory worn by the user.
             """
-            Attachment(cgImage, orientation: orientation)
+            Attachment(cgImage, orientation: image.cgOrientation)
         }
 
         let response = try await session.respond(
             to: prompt,
-            generating: DetectedOutfitAnalysis.self
+            generating: DetectedOutfitAnalysis.self,
+            options: GenerationOptions(maximumResponseTokens: 1000)
         )
 
         let analysis = response.content
@@ -457,6 +349,13 @@ final class OutfitAnalysisService {
                 }
             }
 
+            // The same piece listed twice would be logged or added twice.
+            let isRepeat = identifiedGarments.contains { existing in
+                if let matchedID { return existing.matchedWardrobeItemID == matchedID }
+                return existing.category == cat && existing.name.localizedCaseInsensitiveCompare(piece.name) == .orderedSame
+            }
+            if isRepeat { continue }
+
             let garment = IdentifiedGarment(
                 category: cat,
                 name: piece.name,
@@ -471,10 +370,22 @@ final class OutfitAnalysisService {
 
         return IdentifiedOutfitResult(
             summary: summary,
-            garments: identifiedGarments,
-            isAiGenerated: true,
-            statusNote: "Analyzed with Apple Foundation Model"
+            garments: identifiedGarments
         )
+    }
+
+    private func showsClothing(_ cgImage: CGImage, orientation: CGImagePropertyOrientation) async throws -> Bool {
+        let session = LanguageModelSession(instructions: "Describe photos accurately. Only report what is visible.")
+        let prompt = Prompt {
+            "What does this photo show, and is any clothing visible in it?"
+            Attachment(cgImage, orientation: orientation)
+        }
+        let response = try await session.respond(
+            to: prompt,
+            generating: PhotoSubjectCheck.self,
+            options: GenerationOptions(maximumResponseTokens: 80)
+        )
+        return response.content.showsClothing
     }
 
     // MARK: - Smart Heuristic & Vision Fallback
@@ -483,93 +394,83 @@ final class OutfitAnalysisService {
         image: UIImage,
         wardrobeItems: [WardrobeItem]
     ) async -> IdentifiedOutfitResult {
-        // Detect dominant image labels via Vision
-        let visionLabels = await classifyImageWithVision(image: image)
-
-        var identifiedGarments: [IdentifiedGarment] = []
-
-        if !wardrobeItems.isEmpty {
-            let primaryCategories: [GarmentCategory] = [.tops, .bottoms, .footwear, .outerwear, .accessories]
-            for cat in primaryCategories {
-                let candidates = wardrobeItems.filter { $0.category == cat.rawValue }
-                if let candidate = candidates.first {
-                    identifiedGarments.append(
-                        IdentifiedGarment(
-                            category: cat,
-                            name: candidate.name,
-                            color: "Matched from wardrobe",
-                            matchedWardrobeItemID: candidate.id,
-                            isSelected: true
-                        )
-                    )
-                }
-            }
-        } else {
-            // Wardrobe is empty: create standard detected garments based on Vision labels or common outfit pieces
-            var topName = "Casual Cotton Tee"
-            var bottomName = "Slim Chino Pants"
-            var shoeName = "Classic Sneakers"
-
-            if visionLabels.contains(where: { $0.contains("shirt") || $0.contains("tee") }) {
-                topName = "Cotton T-Shirt"
-            } else if visionLabels.contains(where: { $0.contains("jacket") || $0.contains("coat") }) {
-                topName = "Jacket & Layered Top"
-            }
-
-            if visionLabels.contains(where: { $0.contains("jean") || $0.contains("denim") }) {
-                bottomName = "Denim Jeans"
-            } else if visionLabels.contains(where: { $0.contains("short") }) {
-                bottomName = "Casual Shorts"
-            }
-
-            if visionLabels.contains(where: { $0.contains("sneaker") || $0.contains("shoe") }) {
-                shoeName = "Low-Top Sneakers"
-            }
-
-            identifiedGarments = [
-                IdentifiedGarment(category: .tops, name: topName, color: "Neutral Tone", matchedWardrobeItemID: nil, isSelected: true),
-                IdentifiedGarment(category: .bottoms, name: bottomName, color: "Navy / Dark Tone", matchedWardrobeItemID: nil, isSelected: true),
-                IdentifiedGarment(category: .footwear, name: shoeName, color: "Clean White", matchedWardrobeItemID: nil, isSelected: true)
-            ]
+        let labels = await classifyImageWithVision(image: image)
+        guard !labels.isEmpty else {
+            return IdentifiedOutfitResult(summary: "", garments: [])
         }
 
-        return IdentifiedOutfitResult(
-            summary: "Smart Outfit Recognition",
-            garments: identifiedGarments,
-            isAiGenerated: true,
-            statusNote: "Identified via On-Device AI Vision"
-        )
+        // Turn labels into garments, one per category, and link a wardrobe piece only when its name backs it up.
+        var garments: [IdentifiedGarment] = []
+        for label in labels {
+            guard let detected = garment(fromLabel: label),
+                  !garments.contains(where: { $0.category == detected.category }) else { continue }
+
+            let words = detected.keywords
+            let match = wardrobeItems.first { item in
+                item.category == detected.category.rawValue
+                    && words.contains { item.name.localizedCaseInsensitiveContains($0) }
+            }
+
+            garments.append(
+                IdentifiedGarment(
+                    category: detected.category,
+                    name: match?.name ?? detected.name,
+                    color: "",
+                    matchedWardrobeItemID: match?.id
+                )
+            )
+        }
+
+        return IdentifiedOutfitResult(summary: "Pieces found in your photo", garments: garments)
     }
 
+    private func garment(fromLabel label: String) -> (category: GarmentCategory, name: String, keywords: [String])? {
+        let words = Set(label.split(whereSeparator: { !$0.isLetter }).map(String.init))
+        let table: [(labels: Set<String>, category: GarmentCategory, name: String, keywords: [String])] = [
+            (["jacket", "coat", "blazer", "parka", "cardigan", "vest", "overcoat", "raincoat"], .outerwear, "Jacket", ["jacket", "coat", "blazer", "parka", "cardigan"]),
+            (["jeans", "denim", "trousers", "pants", "chinos", "slacks"], .bottoms, "Trousers", ["jean", "denim", "trouser", "pant", "chino"]),
+            (["shorts"], .bottoms, "Shorts", ["short"]),
+            (["skirt"], .bottoms, "Skirt", ["skirt"]),
+            (["sneaker", "sneakers", "shoe", "shoes", "footwear"], .footwear, "Sneakers", ["sneaker", "shoe", "trainer"]),
+            (["boot", "boots"], .footwear, "Boots", ["boot"]),
+            (["sandal", "sandals", "loafer", "loafers"], .footwear, "Shoes", ["sandal", "loafer"]),
+            (["sweater", "hoodie", "sweatshirt", "pullover"], .tops, "Sweater", ["sweater", "hoodie", "knit", "sweatshirt"]),
+            (["shirt", "tshirt", "polo", "blouse", "jersey"], .tops, "Shirt", ["shirt", "tee", "polo", "blouse"]),
+            (["hat", "cap", "beanie"], .accessories, "Hat", ["hat", "cap", "beanie"]),
+            (["bag", "handbag", "backpack", "purse"], .accessories, "Bag", ["bag", "tote", "backpack"]),
+            (["sunglasses", "eyeglasses", "scarf", "belt", "necktie"], .accessories, "Accessory", ["glasses", "scarf", "belt", "tie"])
+        ]
+        guard let row = table.first(where: { !$0.labels.isDisjoint(with: words) }) else { return nil }
+        return (row.category, row.name, row.keywords)
+    }
+
+    /// Runs off the main actor and reads results synchronously. A completion handler is unsafe here:
+    /// when Vision fails it both calls the handler and throws, which would resume a continuation twice.
     private func classifyImageWithVision(image: UIImage) async -> [String] {
         guard let cgImage = image.cgImage else { return [] }
+        let orientation = image.cgOrientation
+        return await Task.detached(priority: .userInitiated) {
+            Self.classify(cgImage, orientation: orientation)
+        }.value
+    }
 
-        return await withCheckedContinuation { continuation in
-            let request = VNClassifyImageRequest { request, error in
-                guard error == nil, let observations = request.results as? [VNClassificationObservation] else {
-                    continuation.resume(returning: [])
-                    return
-                }
-
-                let topLabels = observations
-                    .prefix(8)
-                    .map { $0.identifier.lowercased() }
-
-                continuation.resume(returning: topLabels)
-            }
-
-            let handler = VNImageRequestHandler(cgImage: cgImage, options: [:])
-            do {
-                try handler.perform([request])
-            } catch {
-                continuation.resume(returning: [])
-            }
+    private nonisolated static func classify(_ cgImage: CGImage, orientation: CGImagePropertyOrientation) -> [String] {
+        let request = VNClassifyImageRequest()
+        do {
+            try VNImageRequestHandler(cgImage: cgImage, orientation: orientation, options: [:]).perform([request])
+        } catch {
+            return []
         }
+        return (request.results ?? [])
+            .filter { $0.confidence > 0.1 }
+            .sorted { $0.confidence > $1.confidence }
+            .prefix(12)
+            .map { $0.identifier.lowercased() }
     }
 
     private func parseCategory(from text: String) -> GarmentCategory {
         let lower = text.lowercased()
-        if lower.contains("top") || lower.contains("shirt") || lower.contains("sweater") || lower.contains("tee") || lower.contains("hoodie") {
+        if lower.contains("top") || lower.contains("dress") || lower.contains("shirt") || lower.contains("sweater") || lower.contains("tee") || lower.contains("hoodie") {
             return .tops
         }
         if lower.contains("bottom") || lower.contains("pant") || lower.contains("jean") || lower.contains("trouser") || lower.contains("short") || lower.contains("skirt") {
@@ -582,5 +483,21 @@ final class OutfitAnalysisService {
             return .outerwear
         }
         return .accessories
+    }
+}
+
+private extension UIImage {
+    var cgOrientation: CGImagePropertyOrientation {
+        switch imageOrientation {
+        case .up: .up
+        case .down: .down
+        case .left: .left
+        case .right: .right
+        case .upMirrored: .upMirrored
+        case .downMirrored: .downMirrored
+        case .leftMirrored: .leftMirrored
+        case .rightMirrored: .rightMirrored
+        @unknown default: .up
+        }
     }
 }

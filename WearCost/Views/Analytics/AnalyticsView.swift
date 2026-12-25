@@ -6,12 +6,13 @@ struct AnalyticsView: View {
     @Query private var items: [WardrobeItem]
     @ObservedObject private var currencyManager = CurrencyManager.shared
     @ObservedObject private var thresholdManager = ThresholdManager.shared
-    @State private var selectedChartMode: ChartMode = .scatter
+    @State private var selectedChartMode: ChartMode = .value
+    @State private var selectedItemID: UUID?
 
     enum ChartMode: String, CaseIterable, Identifiable {
-        case scatter = "Price vs. Wears"
-        case rankings = "Top & Least Worn"
-        case categories = "Category Breakdown"
+        case value = "Value"
+        case rankings = "Most Worn"
+        case categories = "Categories"
 
         var id: String { rawValue }
     }
@@ -19,490 +20,391 @@ struct AnalyticsView: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(spacing: 20) {
-                    if items.isEmpty {
-                        emptyAnalyticsView
-                    } else {
-                        // Portfolio Top KPI Cards
-                        portfolioKPISection
+                if items.isEmpty {
+                    emptyAnalyticsView
+                } else {
+                    VStack(spacing: 14) {
+                        summaryCard
+                        tierCard
 
-                        // Utility Tier Distribution Bar
-                        tierDistributionSection
-
-                        // Mode Selector
-                        Picker("Chart View", selection: $selectedChartMode) {
+                        Picker("Chart", selection: $selectedChartMode) {
                             ForEach(ChartMode.allCases) { mode in
                                 Text(mode.rawValue).tag(mode)
                             }
                         }
                         .pickerStyle(.segmented)
-                        .padding(.horizontal, 16)
+                        .padding(.top, 6)
 
-                        // Main Dynamic Chart Card
-                        chartContainerView
+                        Group {
+                            switch selectedChartMode {
+                            case .value: valueChart
+                            case .rankings: rankings
+                            case .categories: categoryBreakdown
+                            }
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .card()
 
-                        // Wardrobe ROI & High Impact Insights
                         insightsSection
                     }
+                    .padding(.horizontal, 16)
+                    .padding(.top, 8)
+                    .padding(.bottom, 24)
                 }
-                .padding(.vertical, 16)
             }
             .background(Color(uiColor: .systemGroupedBackground).ignoresSafeArea())
             .navigationTitle("Analytics")
         }
     }
 
-    // MARK: - Portfolio KPI Cards
-    private var portfolioKPISection: some View {
-        let totalInvestment = items.reduce(0.0) { $0 + $1.purchasePrice }
-        let totalWears = items.reduce(0) { $0 + $1.totalWears }
-        let portfolioCPW = totalWears > 0 ? (totalInvestment / Double(totalWears)) : totalInvestment
+    // MARK: - Summary
+    private var summaryCard: some View {
+        let spend = items.reduce(0.0) { $0 + $1.purchasePrice }
+        let wears = items.reduce(0) { $0 + $1.totalWears }
+        let overall = spend / Double(max(1, wears))
 
-        return VStack(spacing: 12) {
-            HStack(spacing: 12) {
-                // Portfolio Average CPW
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("PORTFOLIO CPW")
-                        .font(.caption2.weight(.bold))
-                        .foregroundStyle(.secondary)
-
-                    HStack(alignment: .firstTextBaseline, spacing: 2) {
-                        Text(currencyManager.format(portfolioCPW))
-                            .font(.system(size: 26, weight: .bold, design: .rounded))
-                            .foregroundStyle(thresholdManager.tier(for: portfolioCPW).color)
-                        Text("/ wear")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-
-                    Text("Aggregate Investment / Wears")
-                        .font(.caption2)
+        return VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(alignment: .firstTextBaseline, spacing: 4) {
+                    Text(currencyManager.format(overall))
+                        .font(.system(.largeTitle, design: .rounded, weight: .bold))
+                        .foregroundStyle(thresholdManager.tier(for: overall).color)
+                    Text("per wear")
+                        .font(.subheadline)
                         .foregroundStyle(.secondary)
                 }
-                .padding(14)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16))
-
-                // Total Investment
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("TOTAL SPEND")
-                        .font(.caption2.weight(.bold))
-                        .foregroundStyle(.secondary)
-
-                    Text(currencyManager.formatCompact(totalInvestment))
-                        .font(.system(size: 26, weight: .bold, design: .rounded))
-
-                    Text("\(items.count) total garments")
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                }
-                .padding(14)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16))
-            }
-
-            // Total wears banner
-            HStack {
-                Image(systemName: "figure.walk.motion")
-                    .foregroundStyle(.tint)
-                    .font(.title3)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("\(totalWears) Total Wears Logged")
-                        .font(.subheadline.weight(.semibold))
-                    Text(String(format: "Average %.1f wears per wardrobe piece", items.isEmpty ? 0 : Double(totalWears) / Double(items.count)))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-                Spacer()
-            }
-            .padding(14)
-            .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16))
-        }
-        .padding(.horizontal, 16)
-    }
-
-    // MARK: - Utility Tier Distribution
-    private var tierDistributionSection: some View {
-        let highCount = items.filter { $0.utilityTier == .high }.count
-        let midCount = items.filter { $0.utilityTier == .moderate }.count
-        let lowCount = items.filter { $0.utilityTier == .low }.count
-        let total = max(1, items.count)
-
-        return VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Text("Utility Breakdown")
-                    .font(.subheadline.weight(.semibold))
-                Spacer()
-                Text("\(highCount) High • \(midCount) Mid • \(lowCount) Low")
-                    .font(.caption)
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+                Text("Everything you've spent, divided by every wear")
+                    .font(.footnote)
                     .foregroundStyle(.secondary)
             }
+            .accessibilityElement(children: .combine)
 
-            // Proportional Multi-Segment Bar
+            Divider()
+
+            MetricRow {
+                MetricView(label: "Total spent", value: currencyManager.formatCompact(spend))
+                MetricView(label: "Garments", value: items.count.formatted())
+                MetricView(label: "Wears", value: wears.formatted())
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .card()
+    }
+
+    // MARK: - Utility Tiers
+    private var tierCard: some View {
+        let counts: [(tier: CPWUtilityTier, count: Int)] = [.high, .moderate, .low].map { tier in
+            (tier, items.filter { $0.utilityTier == tier }.count)
+        }
+        let present = counts.filter { $0.count > 0 }
+
+        return VStack(alignment: .leading, spacing: 12) {
+            Text("Utility")
+                .font(.headline)
+
             GeometryReader { geo in
-                HStack(spacing: 3) {
-                    if highCount > 0 {
-                        RoundedRectangle(cornerRadius: 4)
-                            .fill(Color.green)
-                            .frame(width: max(8, geo.size.width * CGFloat(highCount) / CGFloat(total)))
-                    }
-                    if midCount > 0 {
-                        RoundedRectangle(cornerRadius: 4)
-                            .fill(Color.orange)
-                            .frame(width: max(8, geo.size.width * CGFloat(midCount) / CGFloat(total)))
-                    }
-                    if lowCount > 0 {
-                        RoundedRectangle(cornerRadius: 4)
-                            .fill(Color.red)
-                            .frame(width: max(8, geo.size.width * CGFloat(lowCount) / CGFloat(total)))
+                let gap: CGFloat = 3
+                let available = geo.size.width - gap * CGFloat(max(0, present.count - 1))
+                HStack(spacing: gap) {
+                    ForEach(present, id: \.tier) { entry in
+                        RoundedRectangle(cornerRadius: 4, style: .continuous)
+                            .fill(entry.tier.color)
+                            .frame(width: available * CGFloat(entry.count) / CGFloat(max(1, items.count)))
                     }
                 }
             }
             .frame(height: 12)
+            .accessibilityHidden(true)
 
-            HStack(spacing: 16) {
-                Label("High (<\(currencyManager.formatCompact(thresholdManager.highThreshold)))", systemImage: "circle.fill")
-                    .font(.caption2)
-                    .foregroundStyle(.green)
-                Label("Mid (\(currencyManager.formatCompact(thresholdManager.highThreshold))-\(currencyManager.formatCompact(thresholdManager.moderateThreshold)))", systemImage: "circle.fill")
-                    .font(.caption2)
-                    .foregroundStyle(.orange)
-                Label("Low (>\(currencyManager.formatCompact(thresholdManager.moderateThreshold)))", systemImage: "circle.fill")
-                    .font(.caption2)
-                    .foregroundStyle(.red)
-            }
-        }
-        .padding(16)
-        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16))
-        .padding(.horizontal, 16)
-    }
-
-    // MARK: - Dynamic Chart Container
-    @ViewBuilder
-    private var chartContainerView: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            switch selectedChartMode {
-            case .scatter:
-                scatterPlotSection
-            case .rankings:
-                topVsLeastWornSection
-            case .categories:
-                categoryBreakdownSection
-            }
-        }
-        .padding(16)
-        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 18))
-        .padding(.horizontal, 16)
-    }
-
-    // MARK: - Scatter Plot (Price vs. Wears with Target Trajectory Lines)
-    private var scatterPlotSection: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Price vs. Wear Trajectories")
-                        .font(.headline)
-                    Text("Points below curves satisfy target CPW goals")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+            VStack(spacing: 8) {
+                ForEach(counts, id: \.tier) { entry in
+                    TierRow(tier: entry.tier, count: entry.count)
                 }
-                Spacer()
             }
+        }
+        .card()
+    }
 
-            let maxPrice = max(thresholdManager.moderateThreshold * 10, (items.map(\.purchasePrice).max() ?? 100.0) * 1.1)
-            let maxWears = max(20, (items.map(\.totalWears).max() ?? 20) + 5)
+    // MARK: - Price vs. Wears
+    private var valueChart: some View {
+        let maxPrice = max(1, (items.map(\.purchasePrice).max() ?? 0) * 1.15)
+        let maxWears = Double(max(10, items.map(\.totalWears).max() ?? 0)) * 1.1
+        let selected = items.first { $0.id == selectedItemID }
 
-            let goalHigh = trajectoryPoints(targetCPW: thresholdManager.highThreshold, maxWears: Double(maxWears), maxPrice: maxPrice)
-            let goalModerate = trajectoryPoints(targetCPW: thresholdManager.moderateThreshold, maxWears: Double(maxWears), maxPrice: maxPrice)
+        return VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(selected?.name ?? "Price against wears")
+                    .font(.headline)
+                    .lineLimit(1)
+                Text(selected.map {
+                    "\(currencyManager.format($0.costPerWear)) per wear after \($0.totalWears.counted("wear"))"
+                } ?? "Tap a point to see the garment")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
 
             Chart {
-                // Goal Line: High Utility CPW Target Trajectory
-                ForEach(goalHigh, id: \.id) { pt in
-                    LineMark(
-                        x: .value("Total Wears", pt.wears),
-                        y: .value("Purchase Price", pt.price),
-                        series: .value("Trajectory", "\(currencyManager.formatCompact(thresholdManager.highThreshold)) Goal")
-                    )
-                    .foregroundStyle(.green.opacity(0.6))
-                    .lineStyle(StrokeStyle(lineWidth: 1.5, dash: [4, 4]))
+                ForEach([CPWUtilityTier.high, .moderate], id: \.self) { tier in
+                    let target = tier == .high ? thresholdManager.highThreshold : thresholdManager.moderateThreshold
+                    ForEach(goalLine(target: target, maxWears: maxWears, maxPrice: maxPrice), id: \.wears) { point in
+                        LineMark(
+                            x: .value("Wears", point.wears),
+                            y: .value("Price", point.price),
+                            series: .value("Goal", tier.rawValue)
+                        )
+                        .foregroundStyle(tier.color.opacity(0.7))
+                        .lineStyle(StrokeStyle(lineWidth: 1.5, dash: [4, 4]))
+                        .accessibilityHidden(true)
+                    }
                 }
 
-                // Goal Line: Moderate Utility CPW Target Trajectory
-                ForEach(goalModerate, id: \.id) { pt in
-                    LineMark(
-                        x: .value("Total Wears", pt.wears),
-                        y: .value("Purchase Price", pt.price),
-                        series: .value("Trajectory", "\(currencyManager.formatCompact(thresholdManager.moderateThreshold)) Goal")
-                    )
-                    .foregroundStyle(.orange.opacity(0.6))
-                    .lineStyle(StrokeStyle(lineWidth: 1.5, dash: [3, 3]))
-                }
-
-                // Wardrobe Item Scatter Points
                 ForEach(items) { item in
                     PointMark(
-                        x: .value("Total Wears", Double(item.totalWears)),
-                        y: .value("Purchase Price", item.purchasePrice)
+                        x: .value("Wears", Double(item.totalWears)),
+                        y: .value("Price", item.purchasePrice)
                     )
                     .foregroundStyle(item.utilityTier.color)
-                    .symbolSize(item.totalWears > 50 ? 120 : 70)
-                    .annotation(position: .top, alignment: .center) {
-                        Text(item.name)
-                            .font(.system(size: 9, weight: .medium))
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                    }
+                    .symbolSize(item.id == selectedItemID ? 180 : 70)
+                    .opacity(selectedItemID == nil || item.id == selectedItemID ? 1 : 0.35)
+                    .accessibilityLabel(item.name)
+                    .accessibilityValue("\(currencyManager.format(item.costPerWear)) per wear, \(item.totalWears.counted("wear"))")
                 }
             }
-            .chartXAxis {
-                AxisMarks(position: .bottom) { value in
-                    AxisGridLine()
-                    AxisTick()
-                    AxisValueLabel {
-                        if let intVal = value.as(Int.self) {
-                            Text("\(intVal)")
-                        } else if let dblVal = value.as(Double.self) {
-                            Text("\(Int(dblVal.rounded()))")
-                        }
-                    }
-                }
-            }
-            .chartYAxis {
-                AxisMarks(position: .leading) { value in
-                    AxisGridLine()
-                    AxisTick()
-                    AxisValueLabel {
-                        if let doubleValue = value.as(Double.self) {
-                            Text(currencyManager.formatCompact(doubleValue))
-                        }
-                    }
-                }
-            }
+            .chartXScale(domain: 0...maxWears)
             .chartYScale(domain: 0...maxPrice)
-            .chartXScale(domain: 0...Double(maxWears))
-            .frame(height: 280)
-            .clipped()
-
-            HStack(spacing: 16) {
-                HStack(spacing: 4) {
-                    Rectangle()
-                        .fill(Color.green)
-                        .frame(width: 14, height: 2)
-                    Text("\(currencyManager.format(thresholdManager.highThreshold)) / wear line")
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
+            .chartXAxisLabel("Wears")
+            .chartYAxis {
+                AxisMarks(position: .leading, values: .automatic(desiredCount: 5)) { value in
+                    AxisGridLine()
+                    AxisValueLabel {
+                        if let price = value.as(Double.self) {
+                            Text(currencyManager.formatCompact(price))
+                        }
+                    }
                 }
-
-                HStack(spacing: 4) {
+            }
+            .chartOverlay { proxy in
+                GeometryReader { geo in
                     Rectangle()
-                        .fill(Color.orange)
-                        .frame(width: 14, height: 2)
-                    Text("\(currencyManager.format(thresholdManager.moderateThreshold)) / wear line")
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
+                        .fill(.clear)
+                        .contentShape(Rectangle())
+                        .onTapGesture { location in
+                            selectPoint(at: location, proxy: proxy, geo: geo)
+                        }
                 }
+            }
+            .frame(height: 260)
+
+            VStack(alignment: .leading, spacing: 4) {
+                goalLegend(.high, text: "Below this line: high utility, under \(currencyManager.formatShort(thresholdManager.highThreshold))")
+                goalLegend(.moderate, text: "Above this line: low utility, over \(currencyManager.formatShort(thresholdManager.moderateThreshold))")
             }
         }
     }
 
-    private func trajectoryPoints(targetCPW: Double, maxWears: Double, maxPrice: Double) -> [(id: Int, wears: Double, price: Double)] {
-        guard targetCPW > 0, maxWears > 0, maxPrice > 0 else { return [] }
-        let endWears = min(maxWears, maxPrice / targetCPW)
-        let endPrice = min(maxPrice, endWears * targetCPW)
-        return [
-            (id: 0, wears: 0.0, price: 0.0),
-            (id: 1, wears: endWears, price: endPrice)
-        ]
+    private func goalLegend(_ tier: CPWUtilityTier, text: String) -> some View {
+        HStack(spacing: 8) {
+            Capsule()
+                .fill(tier.color)
+                .frame(width: 14, height: 2)
+            Text(text)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
     }
 
-    // MARK: - Bar Charts: Top 5 vs Least 5 Worn
-    private var topVsLeastWornSection: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            let sortedByWears = items.sorted(by: { $0.totalWears > $1.totalWears })
-            let top5 = Array(sortedByWears.prefix(5))
-            let least5 = Array(sortedByWears.reversed().prefix(5))
+    private func goalLine(target: Double, maxWears: Double, maxPrice: Double) -> [(wears: Double, price: Double)] {
+        guard target > 0 else { return [] }
+        let endWears = min(maxWears, maxPrice / target)
+        return [(0, 0), (endWears, endWears * target)]
+    }
 
-            // Top 5 Most Worn
-            VStack(alignment: .leading, spacing: 8) {
-                HStack {
-                    Image(systemName: "trophy.fill")
-                        .foregroundStyle(.yellow)
-                    Text("Top 5 Most Worn Pieces")
-                        .font(.subheadline.weight(.semibold))
-                }
+    private func selectPoint(at location: CGPoint, proxy: ChartProxy, geo: GeometryProxy) {
+        guard let plotFrame = proxy.plotFrame else { return }
+        let origin = geo[plotFrame].origin
 
-                Chart(top5) { item in
-                    BarMark(
-                        x: .value("Wears", item.totalWears),
-                        y: .value("Garment", item.name)
-                    )
-                    .foregroundStyle(Color.accentColor.gradient)
-                    .annotation(position: .trailing) {
-                        Text("\(item.totalWears)w")
-                            .font(.caption2.weight(.bold))
-                            .foregroundStyle(.secondary)
-                    }
-                }
-                .chartYAxis {
-                    AxisMarks { _ in
-                        AxisValueLabel()
-                    }
-                }
-                .frame(height: CGFloat(max(3, top5.count)) * 36)
-            }
+        let nearest = items.compactMap { item -> (id: UUID, distance: CGFloat)? in
+            guard let x = proxy.position(forX: Double(item.totalWears)),
+                  let y = proxy.position(forY: item.purchasePrice) else { return nil }
+            return (item.id, hypot(origin.x + x - location.x, origin.y + y - location.y))
+        }
+        .min { $0.distance < $1.distance }
 
-            Divider()
-
-            // Least 5 Worn
-            VStack(alignment: .leading, spacing: 8) {
-                HStack {
-                    Image(systemName: "exclamationmark.arrow.trianglehead.counterclockwise.rotate.90")
-                        .foregroundStyle(.orange)
-                    Text("Least 5 Worn (Need Attention)")
-                        .font(.subheadline.weight(.semibold))
-                }
-
-                Chart(least5) { item in
-                    BarMark(
-                        x: .value("Wears", item.totalWears),
-                        y: .value("Garment", item.name)
-                    )
-                    .foregroundStyle(Color.red.opacity(0.7).gradient)
-                    .annotation(position: .trailing) {
-                        Text("\(item.totalWears)w • \(currencyManager.format(item.costPerWear))")
-                            .font(.caption2.weight(.bold))
-                            .foregroundStyle(.secondary)
-                    }
-                }
-                .chartYAxis {
-                    AxisMarks { _ in
-                        AxisValueLabel()
-                    }
-                }
-                .frame(height: CGFloat(max(3, least5.count)) * 36)
+        withAnimation(.easeOut(duration: 0.15)) {
+            // Tapping empty space, or the same point again, clears the selection.
+            if let nearest, nearest.distance < 36, nearest.id != selectedItemID {
+                selectedItemID = nearest.id
+                UISelectionFeedbackGenerator().selectionChanged()
+            } else {
+                selectedItemID = nil
             }
         }
     }
 
-    // MARK: - Category Breakdown
-    private var categoryBreakdownSection: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text("Category Spend & Utilization")
+    // MARK: - Rankings
+    private var rankings: some View {
+        let sorted = items.sorted { $0.totalWears > $1.totalWears }
+        let most = Array(sorted.prefix(5))
+        // Never list a garment as both most and least worn in a small wardrobe.
+        let least = Array(sorted.dropFirst(5).suffix(5).reversed())
+        let maxWears = max(1, sorted.first?.totalWears ?? 1)
+
+        return VStack(alignment: .leading, spacing: 20) {
+            rankingList("Most worn", items: most, maxWears: maxWears)
+            if !least.isEmpty {
+                Divider()
+                rankingList("Least worn", items: least, maxWears: maxWears)
+            }
+        }
+    }
+
+    private func rankingList(_ title: String, items: [WardrobeItem], maxWears: Int) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(title)
                 .font(.headline)
 
-            let categoryStats: [(category: GarmentCategory, spend: Double, wears: Int)] = GarmentCategory.allCases.compactMap { cat in
-                let categoryItems = items.filter { $0.category == cat.rawValue }
-                guard !categoryItems.isEmpty else { return nil }
-                let spend = categoryItems.reduce(0.0) { $0 + $1.purchasePrice }
-                let wears = categoryItems.reduce(0) { $0 + $1.totalWears }
-                return (cat, spend, wears)
-            }
+            ForEach(items) { item in
+                HStack(spacing: 12) {
+                    GarmentTile(item: item, height: 40, width: 40, cornerRadius: 8)
 
-            Chart(categoryStats, id: \.category.rawValue) { stat in
-                BarMark(
-                    x: .value("Category", stat.category.rawValue),
-                    y: .value("Investment (\(currencyManager.symbol))", stat.spend)
-                )
-                .foregroundStyle(stat.category.color.gradient)
-                .annotation(position: .top) {
-                    Text(currencyManager.formatCompact(stat.spend))
-                        .font(.system(size: 10, weight: .bold))
+                    VStack(alignment: .leading, spacing: 5) {
+                        HStack(alignment: .firstTextBaseline) {
+                            Text(item.name)
+                                .font(.subheadline.weight(.medium))
+                            Spacer(minLength: 8)
+                            Text(item.totalWears.counted("wear"))
+                                .font(.footnote.monospacedDigit())
+                                .foregroundStyle(.secondary)
+                                .layoutPriority(1)
+                        }
+                        .lineLimit(1)
+                        ShareBar(fraction: Double(item.totalWears) / Double(maxWears), color: item.utilityTier.color)
+                    }
                 }
+                .accessibilityElement(children: .combine)
             }
-            .frame(height: 200)
+        }
+    }
 
-            // Category summary table
-            VStack(spacing: 8) {
-                ForEach(categoryStats, id: \.category.rawValue) { stat in
-                    HStack {
-                        Image(systemName: stat.category.iconName)
+    // MARK: - Categories
+    private var categoryBreakdown: some View {
+        let stats: [(category: GarmentCategory, spend: Double, wears: Int, count: Int)] = GarmentCategory.allCases.compactMap { category in
+            let matching = items.filter { $0.category == category.rawValue }
+            guard !matching.isEmpty else { return nil }
+            return (
+                category,
+                matching.reduce(0.0) { $0 + $1.purchasePrice },
+                matching.reduce(0) { $0 + $1.totalWears },
+                matching.count
+            )
+        }
+        .sorted { $0.spend > $1.spend }
+        let maxSpend = max(1, stats.first?.spend ?? 1)
+
+        return VStack(alignment: .leading, spacing: 16) {
+            Text("Where the money goes")
+                .font(.headline)
+
+            ForEach(stats, id: \.category) { stat in
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack(spacing: 8) {
+                        stat.category.icon
                             .foregroundStyle(stat.category.color)
-                            .frame(width: 20)
+                            .frame(width: 24)
+                            .accessibilityHidden(true)
                         Text(stat.category.rawValue)
                             .font(.subheadline.weight(.medium))
                         Spacer()
-                        VStack(alignment: .trailing, spacing: 1) {
-                            Text(currencyManager.format(stat.spend))
-                                .font(.caption.weight(.bold))
-                            Text("\(stat.wears) wears")
-                                .font(.caption2)
-                                .foregroundStyle(.secondary)
-                        }
+                        Text(currencyManager.formatCompact(stat.spend))
+                            .font(.subheadline.weight(.semibold).monospacedDigit())
                     }
-                    .padding(.vertical, 4)
+                    ShareBar(fraction: stat.spend / maxSpend, color: stat.category.color)
+                    Text("\(stat.count.counted("garment")), \(stat.wears.counted("wear")), \(currencyManager.format(stat.spend / Double(max(1, stat.wears)))) per wear")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                 }
+                .accessibilityElement(children: .combine)
             }
-            .padding(.top, 8)
         }
     }
 
-    // MARK: - Wardrobe Insights & High Impact
+    // MARK: - Insights
     private var insightsSection: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Mindful Consumption Insights")
-                .font(.headline)
-                .padding(.horizontal, 4)
+        let best = items.filter { $0.totalWears > 0 }.min { $0.costPerWear < $1.costPerWear }
+        let opportunity = items.filter { $0.utilityTier == .low }.max { $0.purchasePrice < $1.purchasePrice }
 
-            // Best Value Champion
-            if let best = items.filter({ $0.totalWears > 0 }).min(by: { $0.costPerWear < $1.costPerWear }) {
-                HStack(spacing: 12) {
-                    Image(systemName: "crown.fill")
-                        .font(.title2)
-                        .foregroundStyle(.yellow)
-
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Best Value Champion")
-                            .font(.subheadline.weight(.bold))
-                        Text("\(best.name) at \(currencyManager.format(best.costPerWear)) / wear (\(best.totalWears) wears)")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                    Spacer()
-                }
-                .padding(14)
-                .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16))
+        return VStack(alignment: .leading, spacing: 10) {
+            if best != nil || opportunity != nil {
+                Text("Worth knowing")
+                    .font(.title3.weight(.semibold))
+                    .padding(.horizontal, 4)
+                    .padding(.top, 10)
             }
 
-            // Highest Opportunity Piece
-            if let opportunity = items.filter({ $0.utilityTier == .low }).max(by: { $0.purchasePrice > $1.purchasePrice }) {
-                HStack(spacing: 12) {
-                    Image(systemName: "arrow.up.heart.fill")
-                        .font(.title2)
-                        .foregroundStyle(.purple)
+            if let best {
+                insightRow(
+                    item: best,
+                    title: "Best value",
+                    detail: "\(best.name), down to \(currencyManager.format(best.costPerWear)) per wear."
+                )
+            }
 
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Highest Opportunity")
-                            .font(.subheadline.weight(.bold))
-                        Text("\(opportunity.name) is at \(currencyManager.format(opportunity.costPerWear))/wear. Wear it \(opportunity.wearsNeeded(forTargetCPW: thresholdManager.moderateThreshold)) more times to reach moderate utility!")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                    Spacer()
-                }
-                .padding(14)
-                .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16))
+            if let opportunity {
+                let needed = opportunity.wearsNeeded(forTargetCPW: thresholdManager.moderateThreshold)
+                insightRow(
+                    item: opportunity,
+                    title: "Needs more wear",
+                    detail: "\(opportunity.name), at \(currencyManager.format(opportunity.costPerWear)) per wear. \(needed.counted("more wear")) to reach moderate utility."
+                )
             }
         }
-        .padding(.horizontal, 16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func insightRow(item: WardrobeItem, title: String, detail: String) -> some View {
+        HStack(spacing: 12) {
+            GarmentTile(item: item, height: 52, width: 52, cornerRadius: 10)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .font(.subheadline.weight(.semibold))
+                Text(detail)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 0)
+        }
+        .card(padding: 12)
+        .accessibilityElement(children: .combine)
     }
 
     private var emptyAnalyticsView: some View {
-        VStack(spacing: 16) {
-            Image(systemName: "chart.xyaxis.line")
-                .font(.system(size: 60))
-                .foregroundStyle(.secondary)
-                .padding(.top, 40)
-
-            Text("No Analytics Available Yet")
-                .font(.headline)
-
-            Text("Add garments and log wear events to reveal Cost-Per-Wear trajectory plots, utility rankings, and category breakdowns.")
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-                .padding(.horizontal, 32)
+        ContentUnavailableView {
+            Label("No analytics yet", systemImage: "chart.xyaxis.line")
+        } description: {
+            Text("Add garments and log a few wears to see which pieces are paying off.")
         }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 60)
+        .containerRelativeFrame(.vertical) { height, _ in height * 0.85 }
+    }
+}
+
+/// Horizontal bar showing a share of the largest value in its list.
+private struct ShareBar: View {
+    let fraction: Double
+    let color: Color
+
+    var body: some View {
+        GeometryReader { geo in
+            ZStack(alignment: .leading) {
+                Capsule().fill(Color(uiColor: .tertiarySystemFill))
+                Capsule()
+                    .fill(color)
+                    .frame(width: fraction > 0 ? max(6, geo.size.width * min(1, fraction)) : 0)
+            }
+        }
+        .frame(height: 6)
+        .accessibilityHidden(true)
     }
 }
