@@ -21,6 +21,7 @@ nonisolated struct WardrobeBackup: Codable, Sendable, Equatable {
     var customTiers: Tiers?
     var garments: [Garment]
     var outfits: [Outfit]
+    var trips: [PlannedTrip]?
 
     struct Tiers: Codable, Sendable, Equatable {
         var high: Double
@@ -69,6 +70,24 @@ nonisolated struct WardrobeBackup: Codable, Sendable, Equatable {
         var garmentIDs: [UUID]
     }
 
+    struct PlannedTrip: Codable, Sendable, Equatable {
+        var id: UUID
+        var destination: String
+        var startDate: Date
+        var endDate: Date
+        var createdAt: Date
+        var latitude: Double?
+        var longitude: Double?
+        var highFahrenheit: Double
+        var lowFahrenheit: Double
+        var isRainy: Bool
+        var isForecast: Bool
+        var followsForecast: Bool
+        var garmentIDs: [UUID]
+        var packedGarmentIDs: [UUID]
+        var extras: [PackingExtra]
+    }
+
     enum ReadError: LocalizedError, Equatable {
         case notABackup
         case tooNew
@@ -113,6 +132,7 @@ extension WardrobeBackup {
     init(from context: ModelContext) throws {
         let items = try context.fetch(FetchDescriptor<WardrobeItem>(sortBy: [SortDescriptor(\.name)]))
         let savedOutfits = try context.fetch(FetchDescriptor<SavedOutfit>(sortBy: [SortDescriptor(\.createdAt)]))
+        let plannedTrips = try context.fetch(FetchDescriptor<Trip>(sortBy: [SortDescriptor(\.startDate)]))
         let thresholds = ThresholdManager.shared
 
         currencyCode = CurrencyManager.shared.selectedCurrencyCode
@@ -148,6 +168,25 @@ extension WardrobeBackup {
                 garmentIDs: (outfit.items ?? []).map(\.id)
             )
         }
+        trips = plannedTrips.map { trip in
+            PlannedTrip(
+                id: trip.id,
+                destination: trip.destination,
+                startDate: trip.startDate,
+                endDate: trip.endDate,
+                createdAt: trip.createdAt,
+                latitude: trip.latitude,
+                longitude: trip.longitude,
+                highFahrenheit: trip.highFahrenheit,
+                lowFahrenheit: trip.lowFahrenheit,
+                isRainy: trip.isRainy,
+                isForecast: trip.isForecast,
+                followsForecast: trip.followsForecast,
+                garmentIDs: (trip.items ?? []).map(\.id),
+                packedGarmentIDs: trip.packedItemIDs,
+                extras: trip.extras
+            )
+        }
     }
 }
 
@@ -166,6 +205,7 @@ extension WardrobeBackup {
         var wearsAdded = 0
         var careCostsAdded = 0
         var outfitsAdded = 0
+        var tripsAdded = 0
 
         /// "2 garments and 40 wears", leaving out what didn't change.
         @MainActor
@@ -174,7 +214,8 @@ extension WardrobeBackup {
                 (garmentsAdded, "garment"),
                 (wearsAdded, "wear"),
                 (careCostsAdded, "care cost"),
-                (outfitsAdded, "outfit")
+                (outfitsAdded, "outfit"),
+                (tripsAdded, "trip")
             ]
             .filter { $0.0 > 0 }
             .map { $0.0.counted($0.1) }
@@ -205,12 +246,15 @@ extension WardrobeBackup {
         var logs = Self.byID(try context.fetch(FetchDescriptor<WearLog>()), \.id)
         var expenses = Self.byID(try context.fetch(FetchDescriptor<CareExpense>()), \.id)
         var savedOutfits = Self.byID(try context.fetch(FetchDescriptor<SavedOutfit>()), \.id)
+        var plannedTrips = Self.byID(try context.fetch(FetchDescriptor<Trip>()), \.id)
 
         if mode == .replace {
             let garmentIDs = Set(garments.map(\.id))
             let wearIDs = Set(garments.flatMap(\.wears).map(\.id))
             let expenseIDs = Set(garments.flatMap { $0.careExpenses ?? [] }.map(\.id))
             let outfitIDs = Set(outfits.map(\.id))
+            let tripIDs = Set((trips ?? []).map(\.id))
+            plannedTrips.values.filter { !tripIDs.contains($0.id) }.forEach(context.delete)
             savedOutfits.values.filter { !outfitIDs.contains($0.id) }.forEach(context.delete)
             expenses.values.filter { !expenseIDs.contains($0.id) }.forEach(context.delete)
             logs.values.filter { !wearIDs.contains($0.id) }.forEach(context.delete)
@@ -282,6 +326,37 @@ extension WardrobeBackup {
             outfit.lastWorn = saved.lastWorn
             outfit.notes = saved.notes
             outfit.items = saved.garmentIDs.compactMap { items[$0] }
+        }
+
+        for saved in trips ?? [] {
+            let existing = plannedTrips[saved.id]
+            if existing != nil, mode == .merge { continue }
+
+            let weather = TripWeather(
+                highFahrenheit: saved.highFahrenheit,
+                lowFahrenheit: saved.lowFahrenheit,
+                isRainy: saved.isRainy,
+                isForecast: saved.isForecast
+            )
+            let trip = existing ?? Trip(
+                id: saved.id, destination: "", startDate: saved.startDate, endDate: saved.endDate, weather: weather
+            )
+            if existing == nil {
+                context.insert(trip)
+                plannedTrips[saved.id] = trip
+                result.tripsAdded += 1
+            }
+            trip.destination = saved.destination
+            trip.startDate = saved.startDate
+            trip.endDate = saved.endDate
+            trip.createdAt = saved.createdAt
+            trip.latitude = saved.latitude
+            trip.longitude = saved.longitude
+            trip.weather = weather
+            trip.followsForecast = saved.followsForecast
+            trip.items = saved.garmentIDs.compactMap { items[$0] }
+            trip.packedItemIDs = saved.packedGarmentIDs
+            trip.extras = saved.extras
         }
 
         return result

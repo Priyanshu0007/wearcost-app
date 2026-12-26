@@ -512,7 +512,8 @@ struct WeatherCredit: View {
     var body: some View {
         Link("Weather data by Open-Meteo.com", destination: OpenMeteo.creditURL)
             .font(.caption)
-            .foregroundStyle(.secondary)
+            // Not the hierarchical style, which fades twice in a form footer.
+            .foregroundStyle(Color.secondary)
             // Reaches a 44pt hit area without pushing the text around it apart.
             .padding(.vertical, 14)
             .contentShape(Rectangle())

@@ -15,6 +15,7 @@ struct DailyStylistView: View {
     enum StylistTabMode: String, CaseIterable, Identifiable {
         case today = "Today"
         case lookbook = "Lookbook"
+        case trips = "Trips"
 
         var id: String { rawValue }
     }
@@ -32,10 +33,10 @@ struct DailyStylistView: View {
                     .pickerStyle(.segmented)
                     .padding(.horizontal, 16)
 
-                    if selectedTabMode == .today {
-                        todayStylistContent
-                    } else {
-                        LookbookView()
+                    switch selectedTabMode {
+                    case .today: todayStylistContent
+                    case .lookbook: LookbookView()
+                    case .trips: TripsView()
                     }
                 }
                 .padding(.vertical, 14)

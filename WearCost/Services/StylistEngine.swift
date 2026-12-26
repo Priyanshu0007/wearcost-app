@@ -148,18 +148,17 @@ final class StylistEngine: ObservableObject {
 
     // MARK: - Candidate Scoring Engine
 
-    func pickBestCandidate(
+    /// Best first. A negative score means the piece is wrong for the weather.
+    func rankedCandidates(
         from pool: [WardrobeItem],
         category: GarmentCategory,
         weather: DailyWeatherReport
-    ) -> WardrobeItem? {
-        guard !pool.isEmpty else { return nil }
-
+    ) -> [(item: WardrobeItem, score: Double)] {
         let code = CurrencyManager.shared.selectedCurrencyCode
         let currencyScale = ThresholdManager.recommendedDefaults(for: code).high
             / ThresholdManager.recommendedDefaults(for: "USD").high
 
-        let scored = pool.map { item -> (item: WardrobeItem, score: Double) in
+        return pool.map { item -> (item: WardrobeItem, score: Double) in
             var score = 0.0
 
             // 1. CPW Optimization Priority. Amounts are scaled to dollar size and capped, so that
@@ -254,14 +253,21 @@ final class StylistEngine: ObservableObject {
 
             return (item, score)
         }
+        .sorted { $0.score > $1.score }
+    }
 
-        var ranked = scored.sorted { $0.score > $1.score }
+    func pickBestCandidate(
+        from pool: [WardrobeItem],
+        category: GarmentCategory,
+        weather: DailyWeatherReport
+    ) -> WardrobeItem? {
+        var ranked = rankedCandidates(from: pool, category: category, weather: weather)
         // An outfit works without a layer or accessory, so leave out ones wrong for the weather.
         if category == .outerwear || category == .accessories {
             ranked.removeAll { $0.score < 0 }
             guard !ranked.isEmpty else { return nil }
         }
-        guard shuffleSeed > 0 else { return ranked.first?.item }
+        guard shuffleSeed > 0, !ranked.isEmpty else { return ranked.first?.item }
 
         // Shuffling walks down the best few candidates, skipping pieces wrong for the weather.
         let suitable = ranked.filter { $0.score > 0 }

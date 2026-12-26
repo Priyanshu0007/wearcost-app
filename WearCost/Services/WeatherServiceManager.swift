@@ -56,6 +56,81 @@ public enum WeatherPreset: String, CaseIterable, Identifiable {
     }
 }
 
+extension WeatherPreset {
+    /// Typical numbers for the scenario; nil for the live forecast.
+    var report: DailyWeatherReport? {
+        switch self {
+        case .live:
+            return nil
+        case .mildSpring:
+            return DailyWeatherReport(
+                temperatureFahrenheit: 64.0,
+                conditionDescription: "Mild and breezy",
+                symbolName: "cloud.sun.fill",
+                locationName: rawValue,
+                isRaining: false,
+                highFahrenheit: 68.0,
+                lowFahrenheit: 52.0,
+                precipitationChancePercent: 15,
+                isLive: false,
+                summaryAdvice: "Pleasantly mild. Ideal weather for shirts, lightweight outerwear, or sweaters."
+            )
+        case .chillyRain:
+            return DailyWeatherReport(
+                temperatureFahrenheit: 48.0,
+                conditionDescription: "Chilly rain showers",
+                symbolName: "cloud.rain.fill",
+                locationName: rawValue,
+                isRaining: true,
+                highFahrenheit: 50.0,
+                lowFahrenheit: 42.0,
+                precipitationChancePercent: 85,
+                isLive: false,
+                summaryAdvice: "Wet and chilly. Prioritize water-resistant outerwear, boots, and warm layers."
+            )
+        case .coldWinter:
+            return DailyWeatherReport(
+                temperatureFahrenheit: 34.0,
+                conditionDescription: "Freezing, overcast",
+                symbolName: "snowflake",
+                locationName: rawValue,
+                isRaining: false,
+                highFahrenheit: 38.0,
+                lowFahrenheit: 28.0,
+                precipitationChancePercent: 40,
+                isLive: false,
+                summaryAdvice: "Cold winter air. Time to wear heavy wool coats, beanies, and warm boots."
+            )
+        case .warmSunny:
+            return DailyWeatherReport(
+                temperatureFahrenheit: 76.0,
+                conditionDescription: "Clear and sunny",
+                symbolName: "sun.max.fill",
+                locationName: rawValue,
+                isRaining: false,
+                highFahrenheit: 80.0,
+                lowFahrenheit: 66.0,
+                precipitationChancePercent: 0,
+                isLive: false,
+                summaryAdvice: "Warm and bright. Perfect for short sleeves, lightweight chinos, and sunglasses."
+            )
+        case .hotSummer:
+            return DailyWeatherReport(
+                temperatureFahrenheit: 88.0,
+                conditionDescription: "Hot and clear",
+                symbolName: "thermometer.sun.fill",
+                locationName: rawValue,
+                isRaining: false,
+                highFahrenheit: 92.0,
+                lowFahrenheit: 78.0,
+                precipitationChancePercent: 5,
+                isLive: false,
+                summaryAdvice: "Hot summer temperatures. Prioritize breathable shorts, tees, linen garments, and sunglasses."
+            )
+        }
+    }
+}
+
 public struct DailyWeatherReport: Equatable {
     public var temperatureFahrenheit: Double
     public var conditionDescription: String
@@ -172,74 +247,10 @@ public final class WeatherServiceManager: NSObject, ObservableObject, CLLocation
         isLoading = false
         statusMessage = nil
 
-        switch preset {
-        case .live:
+        if let report = preset.report {
+            currentWeather = report
+        } else {
             requestLiveWeather()
-        case .mildSpring:
-            currentWeather = DailyWeatherReport(
-                temperatureFahrenheit: 64.0,
-                conditionDescription: "Mild and breezy",
-                symbolName: "cloud.sun.fill",
-                locationName: preset.rawValue,
-                isRaining: false,
-                highFahrenheit: 68.0,
-                lowFahrenheit: 52.0,
-                precipitationChancePercent: 15,
-                isLive: false,
-                summaryAdvice: "Pleasantly mild. Ideal weather for shirts, lightweight outerwear, or sweaters."
-            )
-        case .chillyRain:
-            currentWeather = DailyWeatherReport(
-                temperatureFahrenheit: 48.0,
-                conditionDescription: "Chilly rain showers",
-                symbolName: "cloud.rain.fill",
-                locationName: preset.rawValue,
-                isRaining: true,
-                highFahrenheit: 50.0,
-                lowFahrenheit: 42.0,
-                precipitationChancePercent: 85,
-                isLive: false,
-                summaryAdvice: "Wet and chilly. Prioritize water-resistant outerwear, boots, and warm layers."
-            )
-        case .coldWinter:
-            currentWeather = DailyWeatherReport(
-                temperatureFahrenheit: 34.0,
-                conditionDescription: "Freezing, overcast",
-                symbolName: "snowflake",
-                locationName: preset.rawValue,
-                isRaining: false,
-                highFahrenheit: 38.0,
-                lowFahrenheit: 28.0,
-                precipitationChancePercent: 40,
-                isLive: false,
-                summaryAdvice: "Cold winter air. Time to wear heavy wool coats, beanies, and warm boots."
-            )
-        case .warmSunny:
-            currentWeather = DailyWeatherReport(
-                temperatureFahrenheit: 76.0,
-                conditionDescription: "Clear and sunny",
-                symbolName: "sun.max.fill",
-                locationName: preset.rawValue,
-                isRaining: false,
-                highFahrenheit: 80.0,
-                lowFahrenheit: 66.0,
-                precipitationChancePercent: 0,
-                isLive: false,
-                summaryAdvice: "Warm and bright. Perfect for short sleeves, lightweight chinos, and sunglasses."
-            )
-        case .hotSummer:
-            currentWeather = DailyWeatherReport(
-                temperatureFahrenheit: 88.0,
-                conditionDescription: "Hot and clear",
-                symbolName: "thermometer.sun.fill",
-                locationName: preset.rawValue,
-                isRaining: false,
-                highFahrenheit: 92.0,
-                lowFahrenheit: 78.0,
-                precipitationChancePercent: 5,
-                isLive: false,
-                summaryAdvice: "Hot summer temperatures. Prioritize breathable shorts, tees, linen garments, and sunglasses."
-            )
         }
     }
 
@@ -312,7 +323,7 @@ public final class WeatherServiceManager: NSObject, ObservableObject, CLLocation
 
 extension DailyWeatherReport {
     /// How likely rain has to be before the day's outfit prepares for it.
-    static let rainyChancePercent = 60
+    nonisolated static let rainyChancePercent = 60
 
     init(forecast: OpenMeteo.Forecast, place: String) {
         let now = forecast.temperatureFahrenheit

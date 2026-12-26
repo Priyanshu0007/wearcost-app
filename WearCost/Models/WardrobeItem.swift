@@ -116,6 +116,9 @@ final class WardrobeItem {
     @Relationship(deleteRule: .nullify)
     var outfits: [SavedOutfit]? = []
 
+    @Relationship(deleteRule: .nullify)
+    var trips: [Trip]? = []
+
     init(
         id: UUID = UUID(),
         name: String,

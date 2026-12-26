@@ -16,6 +16,18 @@ struct WardrobeBackupTests {
         boots.snoozedUntil = .daysAgo(-30)
         store.context.insert(CareExpense(kind: .repair, amount: 45, date: .daysAgo(20), note: "New soles", item: boots))
         store.context.insert(SavedOutfit(name: "Work", occasion: "Work", lastWorn: .daysAgo(1), notes: "Sharp", items: [shirt, boots]))
+        let trip = Trip(
+            destination: "Lisbon",
+            startDate: .daysAgo(-10),
+            endDate: .daysAgo(-14),
+            latitude: 38.7,
+            longitude: -9.1,
+            weather: TripWeather(highFahrenheit: 60, lowFahrenheit: 50, isRainy: true, isForecast: true)
+        )
+        store.context.insert(trip)
+        trip.items = [boots]
+        trip.packedItemIDs = [boots.id]
+        trip.extras = [PackingExtra(name: "Charger", isPacked: true)]
         try store.context.save()
         return store
     }
@@ -38,7 +50,7 @@ struct WardrobeBackupTests {
         let fresh = try TestStore()
         let result = try WardrobeBackup(fileData: file).restore(into: fresh.context, mode: .replace)
 
-        #expect(result == .init(garmentsAdded: 3, wearsAdded: 5, careCostsAdded: 1, outfitsAdded: 1))
+        #expect(result == .init(garmentsAdded: 3, wearsAdded: 5, careCostsAdded: 1, outfitsAdded: 1, tripsAdded: 1))
         #expect(try snapshot(fresh) == snapshot(original))
     }
 

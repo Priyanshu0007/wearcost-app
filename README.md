@@ -18,6 +18,7 @@ Find out what your clothes really cost. WearCost divides what you paid for each 
 - **Stylist:** a daily outfit that suits the weather and favours the pieces that gain most from another wear.
 - **Should I buy this?** Enter a price to see how many wears it needs, judged by how often you wear similar pieces.
 - **Lookbook:** save outfits and log them again in one tap.
+- **Trips:** a packing list from your own wardrobe, based on the forecast for your destination.
 - **Analytics:** price against wears, most and least worn pieces, and spending by category.
 - **Care costs:** cleaning, repairs and alterations count towards what a garment really costs.
 - **Sold and donated:** what you got back comes off the cost, and past garments keep their history.

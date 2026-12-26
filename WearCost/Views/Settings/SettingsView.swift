@@ -8,6 +8,7 @@ struct SettingsView: View {
     @Environment(\.scenePhase) private var scenePhase
     @Query private var items: [WardrobeItem]
     @Query private var outfits: [SavedOutfit]
+    @Query private var trips: [Trip]
     @ObservedObject private var notificationManager = NotificationManager.shared
     @ObservedObject private var currencyManager = CurrencyManager.shared
     @ObservedObject private var thresholdManager = ThresholdManager.shared
@@ -152,9 +153,9 @@ struct SettingsView: View {
                         showingResetAlert = true
                     } label: {
                         Label("Delete All Data", systemImage: "trash")
-                            .foregroundStyle(items.isEmpty && outfits.isEmpty ? Color.secondary : Color.tierLow)
+                            .foregroundStyle(isEmpty ? Color.secondary : Color.tierLow)
                     }
-                    .disabled(items.isEmpty && outfits.isEmpty)
+                    .disabled(isEmpty)
                     .confirmationDialog(
                         "Delete all data?",
                         isPresented: $showingResetAlert,
@@ -165,12 +166,12 @@ struct SettingsView: View {
                         }
                         Button("Cancel", role: .cancel) {}
                     } message: {
-                        Text("Every garment, saved outfit and logged wear is deleted. This can't be undone unless you have a backup.")
+                        Text("Every garment, wear, saved outfit and trip is deleted. This can't be undone unless you have a backup.")
                     }
                 } header: {
                     Text("Data")
                 } footer: {
-                    Text("Your wardrobe stays on this device. Only the Stylist goes online: it sends your rough location to Open-Meteo to get the weather.")
+                    Text("Your wardrobe stays on this device. Only the Stylist goes online: it finds trip destinations with Apple Maps and gets the weather for them, or for your rough location, from Open-Meteo.")
                 }
             }
             .safeAreaPadding(.top)
@@ -185,6 +186,8 @@ struct SettingsView: View {
         }
     }
 
+    private var isEmpty: Bool { items.isEmpty && outfits.isEmpty && trips.isEmpty }
+
     private func requestNotifications() {
         if notificationManager.isDenied, let url = URL(string: UIApplication.openNotificationSettingsURLString) {
             openURL(url)
@@ -198,6 +201,7 @@ struct SettingsView: View {
     }
 
     private func clearAllData() {
+        trips.forEach(modelContext.delete)
         outfits.forEach(modelContext.delete)
         items.forEach(modelContext.delete)
         try? modelContext.save()

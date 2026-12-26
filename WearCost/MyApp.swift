@@ -8,7 +8,8 @@ enum WearCostStore {
         WardrobeItem.self,
         WearLog.self,
         SavedOutfit.self,
-        CareExpense.self
+        CareExpense.self,
+        Trip.self
     ])
 
     static let container: ModelContainer = {

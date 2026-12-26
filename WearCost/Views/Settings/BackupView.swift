@@ -8,6 +8,7 @@ struct BackupView: View {
     @Environment(\.modelContext) private var modelContext
     @Query private var items: [WardrobeItem]
     @Query private var outfits: [SavedOutfit]
+    @Query private var trips: [Trip]
     @AppStorage(BackupView.lastBackupKey) private var lastBackup: Double = 0
 
     @State private var isPreparing = false
@@ -23,7 +24,7 @@ struct BackupView: View {
         let message: String
     }
 
-    private var isEmpty: Bool { items.isEmpty && outfits.isEmpty }
+    private var isEmpty: Bool { items.isEmpty && outfits.isEmpty && trips.isEmpty }
 
     var body: some View {
         Form {
@@ -44,7 +45,7 @@ struct BackupView: View {
             } header: {
                 Text("Backup")
             } footer: {
-                Text("Saves every garment, photo, wear and outfit in one file. Keep it in iCloud Drive or somewhere else off this device.")
+                Text("Saves every garment, photo, wear, outfit and trip in one file. Keep it in iCloud Drive or somewhere else off this device.")
             }
 
             Section {
