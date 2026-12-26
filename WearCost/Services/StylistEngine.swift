@@ -148,7 +148,7 @@ final class StylistEngine: ObservableObject {
 
     // MARK: - Candidate Scoring Engine
 
-    private func pickBestCandidate(
+    func pickBestCandidate(
         from pool: [WardrobeItem],
         category: GarmentCategory,
         weather: DailyWeatherReport

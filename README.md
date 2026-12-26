@@ -47,6 +47,13 @@ The two install side by side and keep separate data.
 
 To run on a device, select your team under **Signing & Capabilities** and replace the placeholder bundle id.
 
+### Tests
+
+```sh
+xcodebuild -project WearCost.xcodeproj -scheme "WearCost (Dev)" \
+  -destination 'platform=iOS Simulator,name=iPhone 17' test
+```
+
 ### Live weather
 
 The project doesn't include the WeatherKit entitlement yet, so the Stylist uses an estimated mild day or the conditions you pick. To turn on live weather, you need a paid Apple Developer account: enable WeatherKit for your App ID and add the WeatherKit capability to the target. An App Store release also has to show Apple's weather attribution, which the app doesn't have yet.
@@ -61,6 +68,7 @@ WearCost/
 ├── Intents/         Siri and Shortcuts
 ├── Views/           One folder per screen, plus Shared/ for the design system
 └── PreviewContent/  Sample wardrobe
+WearCostTests/       Unit tests
 ```
 
 Built with SwiftUI, SwiftData, Swift Charts, Vision, Foundation Models, WeatherKit and App Intents. No third-party dependencies.

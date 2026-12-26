@@ -9,11 +9,13 @@ xcodebuild -project WearCost.xcodeproj -scheme "WearCost (Dev)" \
   -destination 'platform=iOS Simulator,name=iPhone 17' build
 ```
 
-There is no test target. A change is done when both schemes, `WearCost (Dev)` and `WearCost (Prod)`, build without warnings and the changed screen has been looked at in the simulator, in light and dark mode. Changes to layout also get a look at an accessibility text size.
+Replace `build` with `test` to run `WearCostTests` (Swift Testing, hosted in the app). Test models through `TestStore`, an in-memory wardrobe, and put new maths and rules somewhere a test can reach without a view.
+
+A change is done when the tests pass, both schemes, `WearCost (Dev)` and `WearCost (Prod)`, build without warnings and the changed screen has been looked at in the simulator, in light and dark mode. Changes to layout also get a look at an accessibility text size.
 
 Dev and Prod have separate bundle ids and separate data. Test destructive flows on a spare simulator or with **Settings > Add Sample Wardrobe**; the installed app may hold real wardrobe data.
 
-New files under `WearCost/` join the target automatically (synchronized groups), so `project.pbxproj` only changes for build settings.
+New files under `WearCost/` and `WearCostTests/` join their target automatically (synchronized groups), so `project.pbxproj` only changes for build settings.
 
 ## Domain
 
@@ -32,7 +34,7 @@ New files under `WearCost/` join the target automatically (synchronized groups),
 - **Foundation Models calls** (`OutfitAnalysisService`) need a `.maximumCount` on arrays and `maximumResponseTokens`, or generation can run on for minutes. The photo is checked for clothing in a separate request first, because a prompt that lists wardrobe items makes the model "find" them in any picture.
 - **Vision:** run `VNImageRequestHandler` synchronously off the main actor. Wrapping its completion handler in a continuation resumes twice on failure and crashes. Vision classification also fails on the simulator, so check that fallback on a device.
 - **Weather** that didn't come from WeatherKit has `isLive == false` and is labelled as an estimate. Live weather is currently impossible: the target has no WeatherKit entitlement.
-- **Changing a `@Model`** must keep existing stores opening. A failed migration hits the `fatalError` in `WearCostStore`.
+- **Changing a `@Model`** must keep existing stores opening. New models go in `WearCostStore.schema`; new fields are optional or have a default. A failed migration hits the `fatalError` in `WearCostStore`.
 - The module defaults to `@MainActor` isolation; mark background work `nonisolated`.
 
 ## UI conventions

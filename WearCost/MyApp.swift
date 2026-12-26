@@ -4,12 +4,13 @@ import SwiftData
 /// The single store behind the app and its App Intents.
 @MainActor
 enum WearCostStore {
+    static let schema = Schema([
+        WardrobeItem.self,
+        WearLog.self,
+        SavedOutfit.self
+    ])
+
     static let container: ModelContainer = {
-        let schema = Schema([
-            WardrobeItem.self,
-            WearLog.self,
-            SavedOutfit.self
-        ])
         let configuration = ModelConfiguration(schema: schema, isStoredInMemoryOnly: false)
 
         do {

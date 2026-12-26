@@ -4,10 +4,9 @@ import SwiftData
 @MainActor
 struct SampleData {
     static func createSampleContainer() -> ModelContainer {
-        let schema = Schema([WardrobeItem.self, WearLog.self, SavedOutfit.self])
         let configuration = ModelConfiguration(isStoredInMemoryOnly: true)
         do {
-            let container = try ModelContainer(for: schema, configurations: [configuration])
+            let container = try ModelContainer(for: WearCostStore.schema, configurations: [configuration])
             insertSampleItems(into: container.mainContext)
             return container
         } catch {
