@@ -9,8 +9,8 @@ struct AddItemSheetView: View {
     @ObservedObject private var thresholdManager = ThresholdManager.shared
 
     @State private var name: String = ""
-    @State private var category: GarmentCategory = .tops
-    @State private var purchasePriceText: String = ""
+    @State private var category: GarmentCategory
+    @State private var purchasePriceText: String
     @State private var purchaseDate: Date = Date()
 
     // PhotosPicker & Segmentation state
@@ -30,6 +30,12 @@ struct AddItemSheetView: View {
     @State private var aiSuggestionApplied = false
 
     private let segmenter = ImageSegmenter()
+
+    /// A purchase check passes on the price and category it was given.
+    init(draft: GarmentDraft? = nil) {
+        _category = State(initialValue: draft?.category ?? .tops)
+        _purchasePriceText = State(initialValue: draft.map { $0.price.formatted(.number.grouping(.never)) } ?? "")
+    }
 
     var body: some View {
         NavigationStack {

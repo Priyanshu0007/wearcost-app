@@ -23,8 +23,15 @@ struct WardrobeGridView: View {
     @State private var selectedCategory: String? = nil
     @State private var searchText: String = ""
     @State private var sortOption: SortOption = .cpwAscending
-    @State private var showingAddSheet = false
-    @State private var showingDailyLogSheet = false
+    @State private var activeSheet: ActiveSheet?
+
+    private enum ActiveSheet: Identifiable, Hashable {
+        case addGarment(GarmentDraft?)
+        case dailyLog
+        case purchaseCheck
+
+        var id: Self { self }
+    }
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
@@ -80,7 +87,7 @@ struct WardrobeGridView: View {
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Button {
-                        showingDailyLogSheet = true
+                        activeSheet = .dailyLog
                     } label: {
                         Label("Log Outfit", systemImage: "calendar.badge.plus")
                     }
@@ -98,18 +105,31 @@ struct WardrobeGridView: View {
                     }
                     .disabled(items.isEmpty)
 
-                    Button {
-                        showingAddSheet = true
+                    Menu {
+                        Button {
+                            activeSheet = .addGarment(nil)
+                        } label: {
+                            Label("Add Garment", systemImage: "tshirt")
+                        }
+                        Button {
+                            activeSheet = .purchaseCheck
+                        } label: {
+                            Label("Should I Buy This?", systemImage: "questionmark.circle")
+                        }
                     } label: {
-                        Label("Add Garment", systemImage: "plus")
+                        Label("Add", systemImage: "plus")
                     }
                 }
             }
-            .sheet(isPresented: $showingAddSheet) {
-                AddItemSheetView()
-            }
-            .sheet(isPresented: $showingDailyLogSheet) {
-                DailyLogSheetView()
+            .sheet(item: $activeSheet) { sheet in
+                switch sheet {
+                case .addGarment(let draft):
+                    AddItemSheetView(draft: draft)
+                case .dailyLog:
+                    DailyLogSheetView()
+                case .purchaseCheck:
+                    PurchaseCheckView { activeSheet = .addGarment($0) }
+                }
             }
         }
     }
@@ -144,7 +164,7 @@ struct WardrobeGridView: View {
                 Text("Add a garment and what you paid for it. Every wear you log brings its cost per wear down.")
             } actions: {
                 Button {
-                    showingAddSheet = true
+                    activeSheet = .addGarment(nil)
                 } label: {
                     Label("Add First Garment", systemImage: "plus")
                 }
