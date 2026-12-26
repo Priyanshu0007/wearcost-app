@@ -80,7 +80,7 @@ struct AnalyticsView: View {
                 }
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
-                Text("Everything you've spent, divided by every wear")
+                Text("Price and care costs, divided by every wear")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }
@@ -338,10 +338,11 @@ struct AnalyticsView: View {
     // MARK: - Insights
     private var insightsSection: some View {
         let best = items.filter { $0.totalWears > 0 }.min { $0.costPerWear < $1.costPerWear }
+        let costliest = items.filter { $0.careCost > 0 }.max { $0.careCost < $1.careCost }
         let opportunity = items.filter { $0.utilityTier == .low }.max { $0.purchasePrice < $1.purchasePrice }
 
         return VStack(alignment: .leading, spacing: 10) {
-            if best != nil || opportunity != nil {
+            if best != nil || opportunity != nil || costliest != nil {
                 Text("Worth knowing")
                     .font(.title3.weight(.semibold))
                     .padding(.horizontal, 4)
@@ -362,6 +363,14 @@ struct AnalyticsView: View {
                     item: opportunity,
                     title: "Needs more wear",
                     detail: "\(opportunity.name), at \(currencyManager.format(opportunity.costPerWear)) per wear. \(needed.counted("more wear")) to reach moderate utility."
+                )
+            }
+
+            if let costliest {
+                insightRow(
+                    item: costliest,
+                    title: "Costs the most to keep",
+                    detail: "\(costliest.name), with \(currencyManager.formatShort(costliest.careCost)) in care on top of its \(currencyManager.formatShort(costliest.purchasePrice)) price."
                 )
             }
         }

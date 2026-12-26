@@ -7,7 +7,8 @@ enum WearCostStore {
     static let schema = Schema([
         WardrobeItem.self,
         WearLog.self,
-        SavedOutfit.self
+        SavedOutfit.self,
+        CareExpense.self
     ])
 
     static let container: ModelContainer = {

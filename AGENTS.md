@@ -20,7 +20,7 @@ New files under `WearCost/` and `WearCostTests/` join their target automatically
 ## Domain
 
 - **Wear**: one `WearLog`. `totalWears` and `costPerWear` are computed from the logs. Log a wear by inserting a `WearLog`.
-- **Net cost** (`netCost`) is the price less what the garment was sold for, never below zero. All cost maths uses it; `purchasePrice` is only for showing or editing the price itself.
+- **Net cost** (`netCost`) is the price plus care costs (`CareExpense`), less what the garment was sold for, never below zero. All cost maths uses it; `purchasePrice` is only for showing or editing the price itself.
 - **Past garments** were sold or donated (`exitReason` is set) and keep their history. Query `WardrobeItem.inWardrobe` wherever pieces are logged, styled or planned, and `SavedOutfit.wearableItems` for the pieces of an outfit.
 - An unworn garment's CPW is its full net cost, and its `cpwDropNextWear` is 0.
 - **Average per wear** across the wardrobe is total net cost ÷ total wears, the same on Wardrobe and Analytics. A single outfit shows the mean of its pieces.

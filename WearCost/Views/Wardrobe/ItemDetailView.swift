@@ -32,6 +32,8 @@ struct ItemDetailView: View {
                     exitSection
                 }
 
+                CareCostsSection(item: item)
+
                 // Wear History Section
                 wearHistorySection
             }
@@ -146,7 +148,10 @@ struct ItemDetailView: View {
             Divider()
 
             MetricRow {
-                MetricView(label: "Price paid", value: currencyManager.formatShort(item.purchasePrice))
+                MetricView(
+                    label: item.careCost > 0 ? "Price + care" : "Price paid",
+                    value: currencyManager.formatShort(item.purchasePrice + item.careCost)
+                )
                 MetricView(label: "Total wears", value: item.totalWears.formatted())
                 if let salePrice = item.salePrice {
                     MetricView(label: "Sold for", value: currencyManager.formatShort(salePrice))

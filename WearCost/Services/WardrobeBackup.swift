@@ -35,6 +35,7 @@ nonisolated struct WardrobeBackup: Codable, Sendable, Equatable {
         var datePurchased: Date
         var imageData: Data?
         var exit: Exit?
+        var careExpenses: [Care]?
         var wears: [Wear]
     }
 
@@ -42,6 +43,14 @@ nonisolated struct WardrobeBackup: Codable, Sendable, Equatable {
         var reason: String
         var date: Date?
         var salePrice: Double?
+    }
+
+    struct Care: Codable, Sendable, Equatable {
+        var id: UUID
+        var kind: String
+        var amount: Double
+        var date: Date
+        var note: String?
     }
 
     struct Wear: Codable, Sendable, Equatable {
@@ -118,6 +127,9 @@ extension WardrobeBackup {
                 datePurchased: item.datePurchased,
                 imageData: item.imageData,
                 exit: item.exitReason.map { Exit(reason: $0, date: item.exitDate, salePrice: item.salePrice) },
+                careExpenses: (item.careExpenses ?? [])
+                    .map { Care(id: $0.id, kind: $0.kind, amount: $0.amount, date: $0.date, note: $0.note) }
+                    .sorted { $0.date < $1.date },
                 wears: (item.wearLogs ?? [])
                     .map { Wear(id: $0.id, loggedAt: $0.loggedAt) }
                     .sorted { $0.loggedAt < $1.loggedAt }
@@ -150,7 +162,22 @@ extension WardrobeBackup {
     struct RestoreResult: Equatable {
         var garmentsAdded = 0
         var wearsAdded = 0
+        var careCostsAdded = 0
         var outfitsAdded = 0
+
+        /// "2 garments and 40 wears", leaving out what didn't change.
+        @MainActor
+        var summary: String {
+            [
+                (garmentsAdded, "garment"),
+                (wearsAdded, "wear"),
+                (careCostsAdded, "care cost"),
+                (outfitsAdded, "outfit")
+            ]
+            .filter { $0.0 > 0 }
+            .map { $0.0.counted($0.1) }
+            .formatted(.list(type: .and))
+        }
     }
 
     /// All or nothing: if saving fails, the wardrobe is left as it was.
@@ -174,13 +201,16 @@ extension WardrobeBackup {
         var result = RestoreResult()
         var items = Self.byID(try context.fetch(FetchDescriptor<WardrobeItem>()), \.id)
         var logs = Self.byID(try context.fetch(FetchDescriptor<WearLog>()), \.id)
+        var expenses = Self.byID(try context.fetch(FetchDescriptor<CareExpense>()), \.id)
         var savedOutfits = Self.byID(try context.fetch(FetchDescriptor<SavedOutfit>()), \.id)
 
         if mode == .replace {
             let garmentIDs = Set(garments.map(\.id))
             let wearIDs = Set(garments.flatMap(\.wears).map(\.id))
+            let expenseIDs = Set(garments.flatMap { $0.careExpenses ?? [] }.map(\.id))
             let outfitIDs = Set(outfits.map(\.id))
             savedOutfits.values.filter { !outfitIDs.contains($0.id) }.forEach(context.delete)
+            expenses.values.filter { !expenseIDs.contains($0.id) }.forEach(context.delete)
             logs.values.filter { !wearIDs.contains($0.id) }.forEach(context.delete)
             items.values.filter { !garmentIDs.contains($0.id) }.forEach(context.delete)
         }
@@ -215,6 +245,21 @@ extension WardrobeBackup {
                     logs[wear.id] = log
                     result.wearsAdded += 1
                 }
+            }
+
+            for care in garment.careExpenses ?? [] {
+                if expenses[care.id] != nil, mode == .merge { continue }
+                let expense = expenses[care.id] ?? CareExpense(id: care.id, amount: 0)
+                if expenses[care.id] == nil {
+                    context.insert(expense)
+                    expenses[care.id] = expense
+                    result.careCostsAdded += 1
+                }
+                expense.kind = care.kind
+                expense.amount = care.amount
+                expense.date = care.date
+                expense.note = care.note
+                expense.item = item
             }
         }
 
@@ -261,13 +306,14 @@ enum WardrobeSpreadsheet {
     /// One row per garment. Numbers and dates use fixed formats, so any spreadsheet app reads them.
     static func csv(for items: [WardrobeItem], currencyCode: String) -> String {
         let header = [
-            "Name", "Category", "Price", "Currency", "Purchased", "Wears", "Cost per wear", "Last worn", "Status", "Sold for"
+            "Name", "Category", "Price", "Care costs", "Currency", "Purchased", "Wears", "Cost per wear", "Last worn", "Status", "Sold for"
         ]
         let rows = items.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }.map { item in
             [
                 item.name,
                 item.category,
                 amount(item.purchasePrice),
+                amount(item.careCost),
                 currencyCode,
                 day(item.datePurchased),
                 String(item.totalWears),

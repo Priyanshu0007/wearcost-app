@@ -107,6 +107,9 @@ final class WardrobeItem {
     @Relationship(deleteRule: .cascade, inverse: \WearLog.item)
     var wearLogs: [WearLog]? = []
 
+    @Relationship(deleteRule: .cascade, inverse: \CareExpense.item)
+    var careExpenses: [CareExpense]? = []
+
     @Relationship(deleteRule: .nullify)
     var outfits: [SavedOutfit]? = []
 
@@ -137,9 +140,13 @@ final class WardrobeItem {
         wearLogs?.map(\.loggedAt).max()
     }
 
-    /// What the garment has cost so far: the price, less anything it was sold for. Never below zero.
+    var careCost: Double {
+        careExpenses?.reduce(0.0) { $0 + $1.amount } ?? 0.0
+    }
+
+    /// What the garment has cost so far: price plus care, less anything it was sold for. Never below zero.
     var netCost: Double {
-        max(0, purchasePrice - (salePrice ?? 0))
+        max(0, purchasePrice + careCost - (salePrice ?? 0))
     }
 
     /// Net cost ÷ wears. An unworn garment counts as its full net cost.

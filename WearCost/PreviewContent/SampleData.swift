@@ -58,6 +58,20 @@ struct SampleData {
             }
         }
 
+        let care: [(garment: String, kind: CareKind, amount: Double, note: String?, daysAgo: Int)] = [
+            ("Leather Chelsea Boots", .repair, 45.0, "New soles", 70),
+            ("Wool Overcoat", .cleaning, 18.0, nil, 30)
+        ]
+        for entry in care {
+            context.insert(CareExpense(
+                kind: entry.kind,
+                amount: entry.amount * priceScale,
+                date: calendar.date(byAdding: .day, value: -entry.daysAgo, to: now) ?? now,
+                note: entry.note,
+                item: insertedItems.first { $0.name == entry.garment }
+            ))
+        }
+
         // Create initial Lookbook combos
         if let oxford = insertedItems.first(where: { $0.name == "White Oxford Shirt" }),
            let chinos = insertedItems.first(where: { $0.name == "Slim Chino Pants" }),

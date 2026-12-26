@@ -216,12 +216,7 @@ struct BackupView: View {
         if result == .init() {
             return Outcome(title: "Nothing to add", message: "Everything in the backup is already in your wardrobe.")
         }
-        let added = [
-            result.garmentsAdded.counted("garment"),
-            result.wearsAdded.counted("wear"),
-            result.outfitsAdded.counted("outfit")
-        ].formatted(.list(type: .and))
-        return Outcome(title: "Backup added", message: "Added \(added).")
+        return Outcome(title: "Backup added", message: "Added \(result.summary).")
     }
 }
 

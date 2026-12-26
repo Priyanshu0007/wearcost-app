@@ -121,7 +121,7 @@ struct WardrobeGridView: View {
         let averageCPW = totalSpent / Double(max(1, totalWears))
 
         return MetricRow {
-            MetricView(label: "Wardrobe value", value: currencyManager.formatCompact(totalSpent))
+            MetricView(label: "Total spent", value: currencyManager.formatCompact(totalSpent))
             MetricView(
                 label: "Avg. per wear",
                 value: currencyManager.format(averageCPW),

@@ -26,7 +26,7 @@ struct GarmentExitSheet: View {
 
     private var finalCostPerWear: Double {
         let recovered = exit == .sold ? salePrice ?? 0 : 0
-        return max(0, item.netCost + (item.salePrice ?? 0) - recovered) / Double(max(1, item.totalWears))
+        return max(0, item.purchasePrice + item.careCost - recovered) / Double(max(1, item.totalWears))
     }
 
     var body: some View {

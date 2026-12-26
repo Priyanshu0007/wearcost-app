@@ -13,6 +13,7 @@ struct WardrobeBackupTests {
         let boots = store.garment("Boots", category: .footwear, price: 220, wornDaysAgo: [1])
         let coat = store.garment("Coat", category: .outerwear, price: 300, wornDaysAgo: [40])
         coat.leaveWardrobe(.sold, on: .daysAgo(5), salePrice: 120)
+        store.context.insert(CareExpense(kind: .repair, amount: 45, date: .daysAgo(20), note: "New soles", item: boots))
         store.context.insert(SavedOutfit(name: "Work", occasion: "Work", lastWorn: .daysAgo(1), notes: "Sharp", items: [shirt, boots]))
         try store.context.save()
         return store
@@ -36,7 +37,7 @@ struct WardrobeBackupTests {
         let fresh = try TestStore()
         let result = try WardrobeBackup(fileData: file).restore(into: fresh.context, mode: .replace)
 
-        #expect(result == .init(garmentsAdded: 3, wearsAdded: 5, outfitsAdded: 1))
+        #expect(result == .init(garmentsAdded: 3, wearsAdded: 5, careCostsAdded: 1, outfitsAdded: 1))
         #expect(try snapshot(fresh) == snapshot(original))
     }
 
@@ -104,7 +105,7 @@ struct WardrobeBackupTests {
         let lines = WardrobeSpreadsheet.csv(for: [item], currencyCode: "INR").components(separatedBy: "\r\n")
 
         #expect(lines[0].hasPrefix("Name,Category,Price"))
-        #expect(lines[1].hasPrefix("\"Shirt, \"\"Blue\"\"\",Tops,1250.50,INR,"))
+        #expect(lines[1].hasPrefix("\"Shirt, \"\"Blue\"\"\",Tops,1250.50,0.00,INR,"))
         #expect(lines[1].contains(",2,625.25,"))
     }
 }
