@@ -505,6 +505,21 @@ struct GarmentSelectCard: View {
     }
 }
 
+// MARK: - Weather Credit
+
+/// Open-Meteo's licence asks for this wherever its forecast is shown.
+struct WeatherCredit: View {
+    var body: some View {
+        Link("Weather data by Open-Meteo.com", destination: OpenMeteo.creditURL)
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            // Reaches a 44pt hit area without pushing the text around it apart.
+            .padding(.vertical, 14)
+            .contentShape(Rectangle())
+            .padding(.vertical, -14)
+    }
+}
+
 // MARK: - Input Parsing
 
 enum PriceInput {

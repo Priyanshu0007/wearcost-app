@@ -26,7 +26,7 @@ Find out what your clothes really cost. WearCost divides what you paid for each 
 - **Forgotten clothes:** see what you haven't worn for a while, hide what's out of season, and get a weekly reminder.
 - **Reminders, Siri and Shortcuts** for logging.
 
-Your wardrobe is stored only on your device. There is no account and no tracking.
+Your wardrobe is stored only on your device. There is no account and no tracking. Weather is the only thing the app looks up online.
 
 ## Requirements
 
@@ -60,9 +60,9 @@ xcodebuild -project WearCost.xcodeproj -scheme "WearCost (Dev)" \
   -destination 'platform=iOS Simulator,name=iPhone 17' test
 ```
 
-### Live weather
+### Weather
 
-The project doesn't include the WeatherKit entitlement yet, so the Stylist uses an estimated mild day or the conditions you pick. To turn on live weather, you need a paid Apple Developer account: enable WeatherKit for your App ID and add the WeatherKit capability to the target. An App Store release also has to show Apple's weather attribution, which the app doesn't have yet.
+The Stylist gets its forecast from [Open-Meteo](https://open-meteo.com), which needs no key or paid Apple account. The app sends it a location rounded to about 10 km. The free service is for non-commercial use: an app with ads, subscriptions or a price needs a paid Open-Meteo plan or Apple's WeatherKit.
 
 ## Project structure
 
@@ -77,6 +77,6 @@ WearCost/
 WearCostTests/       Unit tests
 ```
 
-Built with SwiftUI, SwiftData, Swift Charts, Vision, Foundation Models, WeatherKit and App Intents. No third-party dependencies.
+Built with SwiftUI, SwiftData, Swift Charts, Vision, Foundation Models and App Intents. No third-party packages.
 
 Conventions and known gotchas for contributors and coding agents are in [AGENTS.md](AGENTS.md).

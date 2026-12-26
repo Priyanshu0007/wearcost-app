@@ -35,7 +35,7 @@ New files under `WearCost/` and `WearCostTests/` join their target automatically
 - **Parse typed prices with `PriceInput.parse`**, which handles comma decimals and grouping.
 - **Foundation Models calls** (`OutfitAnalysisService`) need a `.maximumCount` on arrays and `maximumResponseTokens`, or generation can run on for minutes. The photo is checked for clothing in a separate request first, because a prompt that lists wardrobe items makes the model "find" them in any picture.
 - **Vision:** run `VNImageRequestHandler` synchronously off the main actor. Wrapping its completion handler in a continuation resumes twice on failure and crashes. Vision classification also fails on the simulator, so check that fallback on a device.
-- **Weather** that didn't come from WeatherKit has `isLive == false` and is labelled as an estimate. Live weather is currently impossible: the target has no WeatherKit entitlement.
+- **Weather** comes from Open-Meteo (`OpenMeteo`), free for non-commercial apps only. Show `WeatherCredit` wherever its data appears, and send it rounded coordinates. Weather that isn't from a forecast has `isLive == false` and is labelled as an estimate.
 - **Backup:** every stored field also belongs in `WardrobeBackup`, its restore and its round-trip test, or a restore loses it. New ones are optional, so older files still open.
 - **Info.plist** keys without an `INFOPLIST_KEY_` build setting go in `WearCost-Info.plist`, which Xcode merges with the generated one.
 - **Changing a `@Model`** must keep existing stores opening. New models go in `WearCostStore.schema`; new fields are optional or have a default. A failed migration hits the `fatalError` in `WearCostStore`.

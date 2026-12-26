@@ -149,6 +149,10 @@ struct DailyStylistView: View {
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
+
+            if weather.isLive {
+                WeatherCredit()
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .card()

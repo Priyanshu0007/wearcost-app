@@ -1,7 +1,6 @@
 import Foundation
 import CoreLocation
 import MapKit
-import WeatherKit
 import SwiftUI
 import Combine
 
@@ -244,7 +243,7 @@ public final class WeatherServiceManager: NSObject, ObservableObject, CLLocation
         }
     }
 
-    // MARK: - CoreLocation & WeatherKit Fetch
+    // MARK: - Location and Forecast
 
     public func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
         guard selectedPreset == .live else { return }
@@ -264,7 +263,7 @@ public final class WeatherServiceManager: NSObject, ObservableObject, CLLocation
     public func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
         guard let location = locations.last else { return }
         Task {
-            await fetchWeatherKitData(for: location)
+            await fetchForecast(for: location)
         }
     }
 
@@ -284,33 +283,18 @@ public final class WeatherServiceManager: NSObject, ObservableObject, CLLocation
         return Self.unknownPlace
     }
 
-    private func fetchWeatherKitData(for location: CLLocation) async {
+    private func fetchForecast(for location: CLLocation) async {
         isLoading = true
         defer { isLoading = false }
 
-        let city = await reverseGeocode(location: location)
+        async let place = reverseGeocode(location: location)
 
         do {
-            let weather = try await WeatherService.shared.weather(for: location)
-            let current = weather.currentWeather
-            let today = weather.dailyForecast.first
-            let tempF = current.temperature.converted(to: .fahrenheit).value
-            let symbol = current.symbolName
-            let isRain = symbol.contains("rain") || symbol.contains("drizzle")
-
-            let report = DailyWeatherReport(
-                temperatureFahrenheit: tempF,
-                conditionDescription: current.condition.description,
-                symbolName: symbol,
-                locationName: city,
-                isRaining: isRain,
-                highFahrenheit: today?.highTemperature.converted(to: .fahrenheit).value ?? tempF,
-                lowFahrenheit: today?.lowTemperature.converted(to: .fahrenheit).value ?? tempF,
-                precipitationChancePercent: Int(((today?.precipitationChance ?? 0) * 100).rounded()),
-                isLive: true,
-                summaryAdvice: makeAdvice(temperatureF: tempF, isRaining: isRain)
+            let forecast = try await OpenMeteo.forecast(
+                latitude: location.coordinate.latitude,
+                longitude: location.coordinate.longitude
             )
-
+            let report = DailyWeatherReport(forecast: forecast, place: await place)
             lastLiveWeather = report
             lastUpdated = Date()
 
@@ -320,11 +304,37 @@ public final class WeatherServiceManager: NSObject, ObservableObject, CLLocation
             statusMessage = nil
         } catch {
             guard selectedPreset == .live, lastLiveWeather == nil else { return }
-            currentWeather = .estimate(for: city)
+            currentWeather = .estimate(for: await place)
+            statusMessage = "Couldn't get the weather, so this look assumes a mild day. Check your connection, or pick the conditions yourself."
         }
     }
+}
 
-    private func makeAdvice(temperatureF: Double, isRaining: Bool) -> String {
+extension DailyWeatherReport {
+    /// How likely rain has to be before the day's outfit prepares for it.
+    static let rainyChancePercent = 60
+
+    init(forecast: OpenMeteo.Forecast, place: String) {
+        let now = forecast.temperatureFahrenheit
+        let today = forecast.days.first
+        let chance = today?.precipitationChance ?? 0
+        let isRaining = forecast.condition.isRain || chance >= Self.rainyChancePercent
+
+        self.init(
+            temperatureFahrenheit: now,
+            conditionDescription: forecast.condition.description,
+            symbolName: forecast.condition.symbolName,
+            locationName: place,
+            isRaining: isRaining,
+            highFahrenheit: today?.highFahrenheit ?? now,
+            lowFahrenheit: today?.lowFahrenheit ?? now,
+            precipitationChancePercent: chance,
+            isLive: true,
+            summaryAdvice: Self.advice(temperatureF: now, isRaining: isRaining)
+        )
+    }
+
+    static func advice(temperatureF: Double, isRaining: Bool) -> String {
         if isRaining {
             return "Rain expected. Go for water-resistant outerwear, boots and an umbrella."
         }

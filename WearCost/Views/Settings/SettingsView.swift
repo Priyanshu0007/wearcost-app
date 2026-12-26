@@ -170,7 +170,7 @@ struct SettingsView: View {
                 } header: {
                     Text("Data")
                 } footer: {
-                    Text("Your wardrobe stays on this device. Only the Stylist goes online, to look up the weather where you are.")
+                    Text("Your wardrobe stays on this device. Only the Stylist goes online: it sends your rough location to Open-Meteo to get the weather.")
                 }
             }
             .safeAreaPadding(.top)
