@@ -12,6 +12,7 @@ struct SettingsView: View {
     @ObservedObject private var currencyManager = CurrencyManager.shared
     @ObservedObject private var thresholdManager = ThresholdManager.shared
 
+    @AppStorage(BackupView.lastBackupKey) private var lastBackup: Double = 0
     @State private var showingResetAlert = false
     @State private var showingSampleDataAlert = false
     @State private var showingEditThresholds = false
@@ -111,6 +112,16 @@ struct SettingsView: View {
 
                 // Section 4: Data Management & Testing
                 Section {
+                    NavigationLink {
+                        BackupView()
+                    } label: {
+                        LabeledContent {
+                            Text(BackupView.lastBackupText(lastBackup))
+                        } label: {
+                            Label("Backup and Export", systemImage: "externaldrive")
+                        }
+                    }
+
                     Button {
                         showingSampleDataAlert = true
                     } label: {
@@ -146,7 +157,7 @@ struct SettingsView: View {
                         }
                         Button("Cancel", role: .cancel) {}
                     } message: {
-                        Text("Every garment, saved outfit and logged wear is deleted. This can't be undone.")
+                        Text("Every garment, saved outfit and logged wear is deleted. This can't be undone unless you have a backup.")
                     }
                 } header: {
                     Text("Data")

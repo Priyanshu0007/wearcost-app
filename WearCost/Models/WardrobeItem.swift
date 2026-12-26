@@ -128,6 +128,10 @@ final class WardrobeItem {
         wearLogs?.count ?? 0
     }
 
+    var lastWorn: Date? {
+        wearLogs?.map(\.loggedAt).max()
+    }
+
     var costPerWear: Double {
         guard let wears = wearLogs, !wears.isEmpty else {
             return purchasePrice

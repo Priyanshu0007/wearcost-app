@@ -465,6 +465,7 @@
 				ENABLE_PREVIEWS = YES;
 				ENABLE_USER_SELECTED_FILES = readonly;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "WearCost-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = "WearCost Dev";
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "WearCost uses your location to provide weather-aware outfit recommendations tailored to your local temperature and conditions.";
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphoneos*]" = YES;
@@ -509,6 +510,7 @@
 				ENABLE_PREVIEWS = YES;
 				ENABLE_USER_SELECTED_FILES = readonly;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "WearCost-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = WearCost;
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "WearCost uses your location to provide weather-aware outfit recommendations tailored to your local temperature and conditions.";
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphoneos*]" = YES;
@@ -553,6 +555,7 @@
 				ENABLE_PREVIEWS = YES;
 				ENABLE_USER_SELECTED_FILES = readonly;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "WearCost-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = "WearCost Dev";
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "WearCost uses your location to provide weather-aware outfit recommendations tailored to your local temperature and conditions.";
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphoneos*]" = YES;
@@ -597,6 +600,7 @@
 				ENABLE_PREVIEWS = YES;
 				ENABLE_USER_SELECTED_FILES = readonly;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "WearCost-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = WearCost;
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "WearCost uses your location to provide weather-aware outfit recommendations tailored to your local temperature and conditions.";
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphoneos*]" = YES;

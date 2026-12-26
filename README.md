@@ -18,6 +18,7 @@ Find out what your clothes really cost. WearCost divides what you paid for each 
 - **Lookbook:** save outfits and log them again in one tap.
 - **Analytics:** price against wears, most and least worn pieces, and spending by category.
 - **Your currency, your cutoffs:** set what counts as good value per wear.
+- **Backup and export:** save everything, photos included, to one file and restore it later, or export a spreadsheet.
 - **Reminders, Siri and Shortcuts** for logging.
 
 Your wardrobe is stored only on your device. There is no account and no tracking.
