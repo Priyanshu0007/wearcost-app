@@ -13,7 +13,8 @@ enum SortOption: String, CaseIterable, Identifiable {
 
 struct WardrobeGridView: View {
     @Environment(\.modelContext) private var modelContext
-    @Query private var items: [WardrobeItem]
+    @Query(filter: WardrobeItem.inWardrobe) private var items: [WardrobeItem]
+    @Query(filter: WardrobeItem.pastGarments) private var pastItems: [WardrobeItem]
     @ObservedObject private var currencyManager = CurrencyManager.shared
     @ObservedObject private var thresholdManager = ThresholdManager.shared
 
@@ -59,6 +60,11 @@ struct WardrobeGridView: View {
                             }
                         }
                         .padding(.horizontal, 16)
+                    }
+
+                    if !pastItems.isEmpty, searchText.isEmpty, selectedCategory == nil {
+                        PastGarmentsLink(items: pastItems)
+                            .padding(.horizontal, 16)
                     }
                 }
                 .padding(.vertical, 12)
@@ -110,7 +116,7 @@ struct WardrobeGridView: View {
 
     // MARK: - Portfolio Overview Card
     private var portfolioOverviewCard: some View {
-        let totalSpent = items.reduce(0.0) { $0 + $1.purchasePrice }
+        let totalSpent = items.reduce(0.0) { $0 + $1.netCost }
         let totalWears = items.reduce(0) { $0 + $1.totalWears }
         let averageCPW = totalSpent / Double(max(1, totalWears))
 
@@ -145,7 +151,7 @@ struct WardrobeGridView: View {
                 .buttonStyle(PrimaryActionButtonStyle())
                 .frame(maxWidth: 260)
             }
-            .containerRelativeFrame(.vertical) { height, _ in height * 0.85 }
+            .containerRelativeFrame(.vertical) { height, _ in height * (pastItems.isEmpty ? 0.85 : 0.7) }
         } else if searchText.isEmpty {
             ContentUnavailableView {
                 Label("Nothing here yet", systemImage: "hanger")

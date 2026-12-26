@@ -1,6 +1,6 @@
 # WearCost
 
-iOS app that tracks **cost per wear** (CPW): price paid ÷ times worn. SwiftUI, SwiftData, Swift Charts; no third-party packages, no backend.
+iOS app that tracks **cost per wear** (CPW): net cost ÷ times worn. SwiftUI, SwiftData, Swift Charts; no third-party packages, no backend.
 
 ## Build and check
 
@@ -20,8 +20,10 @@ New files under `WearCost/` and `WearCostTests/` join their target automatically
 ## Domain
 
 - **Wear**: one `WearLog`. `totalWears` and `costPerWear` are computed from the logs. Log a wear by inserting a `WearLog`.
-- An unworn garment's CPW is its full price, and its `cpwDropNextWear` is 0.
-- **Average per wear** across the wardrobe is total spent ÷ total wears, the same on Wardrobe and Analytics. A single outfit shows the mean of its pieces.
+- **Net cost** (`netCost`) is the price less what the garment was sold for, never below zero. All cost maths uses it; `purchasePrice` is only for showing or editing the price itself.
+- **Past garments** were sold or donated (`exitReason` is set) and keep their history. Query `WardrobeItem.inWardrobe` wherever pieces are logged, styled or planned, and `SavedOutfit.wearableItems` for the pieces of an outfit.
+- An unworn garment's CPW is its full net cost, and its `cpwDropNextWear` is 0.
+- **Average per wear** across the wardrobe is total net cost ÷ total wears, the same on Wardrobe and Analytics. A single outfit shows the mean of its pieces.
 - **Tier** (high / moderate / low utility): cutoffs live in `ThresholdManager` and differ by currency (USD 2 and 10, INR 100 and 500). Users can override them.
 - **Currency** switches the symbol only; amounts are never converted.
 

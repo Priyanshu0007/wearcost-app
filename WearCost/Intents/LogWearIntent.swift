@@ -42,7 +42,7 @@ struct GarmentQuery: EntityStringQuery {
     @MainActor
     private func allItems() throws -> [WardrobeItem] {
         try WearCostStore.container.mainContext.fetch(
-            FetchDescriptor<WardrobeItem>(sortBy: [SortDescriptor(\.name)])
+            FetchDescriptor(predicate: WardrobeItem.inWardrobe, sortBy: [SortDescriptor(\.name)])
         )
     }
 }
@@ -61,7 +61,7 @@ struct LogWearIntent: AppIntent {
         var descriptor = FetchDescriptor<WardrobeItem>(predicate: #Predicate { $0.id == garmentID })
         descriptor.fetchLimit = 1
 
-        guard let item = try context.fetch(descriptor).first else {
+        guard let item = try context.fetch(descriptor).first, item.isInWardrobe else {
             return .result(dialog: "That garment is no longer in your wardrobe.")
         }
 

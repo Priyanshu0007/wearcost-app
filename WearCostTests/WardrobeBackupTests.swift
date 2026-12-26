@@ -11,6 +11,8 @@ struct WardrobeBackupTests {
         let shirt = store.garment("Oxford, White", price: 65.5, wornDaysAgo: [1, 8, 15])
         shirt.imageData = Data([0xFF, 0x00, 0x7F])
         let boots = store.garment("Boots", category: .footwear, price: 220, wornDaysAgo: [1])
+        let coat = store.garment("Coat", category: .outerwear, price: 300, wornDaysAgo: [40])
+        coat.leaveWardrobe(.sold, on: .daysAgo(5), salePrice: 120)
         store.context.insert(SavedOutfit(name: "Work", occasion: "Work", lastWorn: .daysAgo(1), notes: "Sharp", items: [shirt, boots]))
         try store.context.save()
         return store
@@ -34,7 +36,7 @@ struct WardrobeBackupTests {
         let fresh = try TestStore()
         let result = try WardrobeBackup(fileData: file).restore(into: fresh.context, mode: .replace)
 
-        #expect(result == .init(garmentsAdded: 2, wearsAdded: 4, outfitsAdded: 1))
+        #expect(result == .init(garmentsAdded: 3, wearsAdded: 5, outfitsAdded: 1))
         #expect(try snapshot(fresh) == snapshot(original))
     }
 
@@ -45,7 +47,7 @@ struct WardrobeBackupTests {
 
         let items = try store.context.fetch(FetchDescriptor<WardrobeItem>())
         let boots = try #require(items.first { $0.name == "Boots" })
-        let shirt = try #require(items.first { $0.name != "Boots" })
+        let shirt = try #require(items.first { $0.name.hasPrefix("Oxford") })
         boots.name = "Resoled Boots"
         store.context.insert(WearLog(item: boots))
         store.context.delete(shirt)
@@ -55,7 +57,7 @@ struct WardrobeBackupTests {
 
         #expect(result == .init(garmentsAdded: 1, wearsAdded: 3, outfitsAdded: 0))
         let names = try store.context.fetch(FetchDescriptor<WardrobeItem>()).map(\.name).sorted()
-        #expect(names == ["New Scarf", "Oxford, White", "Resoled Boots"])
+        #expect(names == ["Coat", "New Scarf", "Oxford, White", "Resoled Boots"])
         #expect(boots.totalWears == 2)
     }
 

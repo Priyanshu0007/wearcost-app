@@ -11,7 +11,7 @@ struct OutfitCardView: View {
     @State private var showingDeleteConfirmation = false
 
     var body: some View {
-        let pieces = outfit.items ?? []
+        let pieces = outfit.wearableItems
 
         VStack(alignment: .leading, spacing: 14) {
             HStack(alignment: .top) {
@@ -53,7 +53,7 @@ struct OutfitCardView: View {
             }
 
             if pieces.isEmpty {
-                Text("The garments in this outfit have been deleted.")
+                Text("None of these garments are in your wardrobe any more.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             } else {

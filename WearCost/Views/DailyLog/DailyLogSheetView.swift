@@ -5,7 +5,7 @@ struct DailyLogSheetView: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(\.dismiss) private var dismiss
 
-    @Query(sort: \WardrobeItem.name) private var items: [WardrobeItem]
+    @Query(filter: WardrobeItem.inWardrobe, sort: \WardrobeItem.name) private var items: [WardrobeItem]
     @Query(sort: \SavedOutfit.createdAt, order: .reverse) private var savedOutfits: [SavedOutfit]
 
     @State private var selectedItemIDs: Set<UUID> = []
@@ -124,7 +124,7 @@ struct DailyLogSheetView: View {
             selectedItemIDs = []
         } else {
             loadedOutfit = outfit
-            selectedItemIDs = Set((outfit.items ?? []).map(\.id))
+            selectedItemIDs = Set(outfit.wearableItems.map(\.id))
         }
         aiDetectedItemIDs = []
     }
@@ -134,31 +134,15 @@ struct DailyLogSheetView: View {
         Button {
             showingAIScanSheet = true
         } label: {
-            HStack(spacing: 12) {
-                Image(systemName: "sparkles")
-                    .font(.title3)
-                    .foregroundStyle(Color.accentColor)
-                    .frame(width: 40, height: 40)
-                    .background(Color.accentColor.opacity(0.12), in: Circle())
-
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(aiDetectedItemIDs.isEmpty ? "Fill in from a photo" : "\(aiDetectedItemIDs.count.counted("piece")) found in your photo")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(.primary)
-                    Text(aiDetectedItemIDs.isEmpty ? "Pick a mirror selfie to select what you wore" : "Scan a different photo")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                }
-
-                Spacer(minLength: 0)
-
-                Image(systemName: "chevron.right")
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(.tertiary)
-            }
-            .multilineTextAlignment(.leading)
-            .card(padding: 12)
-            .contentShape(Rectangle())
+            DisclosureCardLabel(
+                icon: "sparkles",
+                title: aiDetectedItemIDs.isEmpty
+                    ? "Fill in from a photo"
+                    : "\(aiDetectedItemIDs.count.counted("piece")) found in your photo",
+                detail: aiDetectedItemIDs.isEmpty
+                    ? "Pick a mirror selfie to select what you wore"
+                    : "Scan a different photo"
+            )
         }
         .buttonStyle(.plain)
         .padding(.horizontal, 16)
@@ -207,7 +191,7 @@ struct DailyLogSheetView: View {
             modelContext.insert(WearLog(loggedAt: logDate, item: item))
         }
 
-        if let outfit = loadedOutfit, Set((outfit.items ?? []).map(\.id)).isSubset(of: selectedItemIDs) {
+        if let outfit = loadedOutfit, Set(outfit.wearableItems.map(\.id)).isSubset(of: selectedItemIDs) {
             outfit.lastWorn = max(outfit.lastWorn ?? .distantPast, logDate)
         }
 

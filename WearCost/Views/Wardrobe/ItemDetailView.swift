@@ -10,6 +10,7 @@ struct ItemDetailView: View {
     @Bindable var item: WardrobeItem
     @State private var showingDeleteConfirmation = false
     @State private var showingEditSheet = false
+    @State private var showingExitSheet = false
     @State private var showingAllLogs = false
 
     var body: some View {
@@ -21,11 +22,15 @@ struct ItemDetailView: View {
                 // Key CPW & Stats Grid
                 statsMetricsSection
 
-                // Quick Log Wear Button
-                quickLogButton
+                if item.isInWardrobe {
+                    // Quick Log Wear Button
+                    quickLogButton
 
-                // Target Milestones Card
-                milestoneSection
+                    // Target Milestones Card
+                    milestoneSection
+                } else {
+                    exitSection
+                }
 
                 // Wear History Section
                 wearHistorySection
@@ -45,6 +50,22 @@ struct ItemDetailView: View {
                     } label: {
                         Label("Edit Details", systemImage: "pencil")
                     }
+
+                    if item.isInWardrobe {
+                        Button {
+                            showingExitSheet = true
+                        } label: {
+                            Label("Sold or Donated", systemImage: "tag")
+                        }
+                    } else {
+                        Button {
+                            returnToWardrobe()
+                        } label: {
+                            Label("Return to Wardrobe", systemImage: "arrow.uturn.backward")
+                        }
+                    }
+
+                    Divider()
 
                     Button(role: .destructive) {
                         showingDeleteConfirmation = true
@@ -70,6 +91,9 @@ struct ItemDetailView: View {
         }
         .sheet(isPresented: $showingEditSheet) {
             EditItemSheet(item: item)
+        }
+        .sheet(isPresented: $showingExitSheet) {
+            GarmentExitSheet(item: item)
         }
     }
 
@@ -124,7 +148,9 @@ struct ItemDetailView: View {
             MetricRow {
                 MetricView(label: "Price paid", value: currencyManager.formatShort(item.purchasePrice))
                 MetricView(label: "Total wears", value: item.totalWears.formatted())
-                if item.totalWears > 0 {
+                if let salePrice = item.salePrice {
+                    MetricView(label: "Sold for", value: currencyManager.formatShort(salePrice))
+                } else if item.isInWardrobe, item.totalWears > 0 {
                     MetricView(label: "After next wear", value: currencyManager.format(item.nextCostPerWear))
                 }
             }
@@ -164,6 +190,36 @@ struct ItemDetailView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .card()
+    }
+
+    // MARK: - Sold or Donated
+    private var exitSection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(item.exitSummary)
+                    .font(.headline)
+                Text("It's out of your wardrobe, outfits and suggestions. Its wear history stays here.")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            HStack(spacing: 10) {
+                Button("Change") { showingExitSheet = true }
+                Button("Return to Wardrobe") { returnToWardrobe() }
+            }
+            .buttonStyle(TintedActionButtonStyle())
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .card()
+    }
+
+    private func returnToWardrobe() {
+        withAnimation(.snappy) {
+            item.returnToWardrobe()
+            try? modelContext.save()
+        }
+        UINotificationFeedbackGenerator().notificationOccurred(.success)
     }
 
     // MARK: - Quick Log Button

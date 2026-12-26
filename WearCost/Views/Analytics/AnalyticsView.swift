@@ -3,7 +3,8 @@ import SwiftData
 import Charts
 
 struct AnalyticsView: View {
-    @Query private var items: [WardrobeItem]
+    @Query(filter: WardrobeItem.inWardrobe) private var items: [WardrobeItem]
+    @Query(filter: WardrobeItem.pastGarments) private var pastItems: [WardrobeItem]
     @ObservedObject private var currencyManager = CurrencyManager.shared
     @ObservedObject private var thresholdManager = ThresholdManager.shared
     @State private var selectedChartMode: ChartMode = .value
@@ -46,6 +47,10 @@ struct AnalyticsView: View {
                         .card()
 
                         insightsSection
+
+                        if !pastItems.isEmpty {
+                            PastGarmentsLink(items: pastItems)
+                        }
                     }
                     .padding(.horizontal, 16)
                     .padding(.top, 8)
@@ -59,7 +64,7 @@ struct AnalyticsView: View {
 
     // MARK: - Summary
     private var summaryCard: some View {
-        let spend = items.reduce(0.0) { $0 + $1.purchasePrice }
+        let spend = items.reduce(0.0) { $0 + $1.netCost }
         let wears = items.reduce(0) { $0 + $1.totalWears }
         let overall = spend / Double(max(1, wears))
 
@@ -129,7 +134,7 @@ struct AnalyticsView: View {
 
     // MARK: - Price vs. Wears
     private var valueChart: some View {
-        let maxPrice = max(1, (items.map(\.purchasePrice).max() ?? 0) * 1.15)
+        let maxPrice = max(1, (items.map(\.netCost).max() ?? 0) * 1.15)
         let maxWears = Double(max(10, items.map(\.totalWears).max() ?? 0)) * 1.1
         let selected = items.first { $0.id == selectedItemID }
 
@@ -163,7 +168,7 @@ struct AnalyticsView: View {
                 ForEach(items) { item in
                     PointMark(
                         x: .value("Wears", Double(item.totalWears)),
-                        y: .value("Price", item.purchasePrice)
+                        y: .value("Price", item.netCost)
                     )
                     .foregroundStyle(item.utilityTier.color)
                     .symbolSize(item.id == selectedItemID ? 180 : 70)
@@ -227,7 +232,7 @@ struct AnalyticsView: View {
 
         let nearest = items.compactMap { item -> (id: UUID, distance: CGFloat)? in
             guard let x = proxy.position(forX: Double(item.totalWears)),
-                  let y = proxy.position(forY: item.purchasePrice) else { return nil }
+                  let y = proxy.position(forY: item.netCost) else { return nil }
             return (item.id, hypot(origin.x + x - location.x, origin.y + y - location.y))
         }
         .min { $0.distance < $1.distance }
@@ -295,7 +300,7 @@ struct AnalyticsView: View {
             guard !matching.isEmpty else { return nil }
             return (
                 category,
-                matching.reduce(0.0) { $0 + $1.purchasePrice },
+                matching.reduce(0.0) { $0 + $1.netCost },
                 matching.reduce(0) { $0 + $1.totalWears },
                 matching.count
             )

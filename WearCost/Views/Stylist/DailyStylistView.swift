@@ -3,7 +3,7 @@ import SwiftData
 
 struct DailyStylistView: View {
     @Environment(\.modelContext) private var modelContext
-    @Query private var items: [WardrobeItem]
+    @Query(filter: WardrobeItem.inWardrobe) private var items: [WardrobeItem]
     @ObservedObject private var weatherManager = WeatherServiceManager.shared
     @ObservedObject private var stylistEngine = StylistEngine.shared
     @ObservedObject private var currencyManager = CurrencyManager.shared

@@ -3,7 +3,7 @@ import SwiftData
 
 struct LookbookView: View {
     @Query(sort: \SavedOutfit.createdAt, order: .reverse) private var outfits: [SavedOutfit]
-    @Query private var items: [WardrobeItem]
+    @Query(filter: WardrobeItem.inWardrobe) private var items: [WardrobeItem]
 
     @State private var selectedOccasion: String? = nil
     @State private var showingCreateSheet = false

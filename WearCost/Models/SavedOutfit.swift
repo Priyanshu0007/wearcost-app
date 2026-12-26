@@ -34,34 +34,41 @@ final class SavedOutfit {
 
     // MARK: - Computed Properties
 
+    /// The pieces that can still be worn. Sold and donated ones stay linked, in case they come back.
+    var wearableItems: [WardrobeItem] {
+        (items ?? []).filter(\.isInWardrobe)
+    }
+
     var totalCost: Double {
-        items?.reduce(0.0) { $0 + $1.purchasePrice } ?? 0.0
+        wearableItems.reduce(0.0) { $0 + $1.netCost }
     }
 
     var averageCPW: Double {
-        guard let list = items, !list.isEmpty else { return 0.0 }
+        let list = wearableItems
+        guard !list.isEmpty else { return 0.0 }
         let sum = list.reduce(0.0) { $0 + $1.costPerWear }
         return sum / Double(list.count)
     }
 
     var totalWearsCount: Int {
-        items?.reduce(0) { $0 + $1.totalWears } ?? 0
+        wearableItems.reduce(0) { $0 + $1.totalWears }
     }
 
     var itemsCount: Int {
-        items?.count ?? 0
+        wearableItems.count
     }
 
     /// Projected combined CPW drop if this entire outfit is worn today
     var combinedCPWDrop: Double {
-        items?.reduce(0.0) { $0 + $1.cpwDropNextWear } ?? 0.0
+        wearableItems.reduce(0.0) { $0 + $1.cpwDropNextWear }
     }
 
     // MARK: - One-Tap Log Action
 
     @discardableResult
     func logWear(in context: ModelContext, date: Date = Date()) -> Int {
-        guard let list = items, !list.isEmpty else { return 0 }
+        let list = wearableItems
+        guard !list.isEmpty else { return 0 }
         for item in list {
             let log = WearLog(loggedAt: date, item: item)
             context.insert(log)

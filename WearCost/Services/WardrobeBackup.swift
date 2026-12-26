@@ -34,7 +34,14 @@ nonisolated struct WardrobeBackup: Codable, Sendable, Equatable {
         var purchasePrice: Double
         var datePurchased: Date
         var imageData: Data?
+        var exit: Exit?
         var wears: [Wear]
+    }
+
+    struct Exit: Codable, Sendable, Equatable {
+        var reason: String
+        var date: Date?
+        var salePrice: Double?
     }
 
     struct Wear: Codable, Sendable, Equatable {
@@ -110,6 +117,7 @@ extension WardrobeBackup {
                 purchasePrice: item.purchasePrice,
                 datePurchased: item.datePurchased,
                 imageData: item.imageData,
+                exit: item.exitReason.map { Exit(reason: $0, date: item.exitDate, salePrice: item.salePrice) },
                 wears: (item.wearLogs ?? [])
                     .map { Wear(id: $0.id, loggedAt: $0.loggedAt) }
                     .sorted { $0.loggedAt < $1.loggedAt }
@@ -191,6 +199,9 @@ extension WardrobeBackup {
                 item.purchasePrice = garment.purchasePrice
                 item.datePurchased = garment.datePurchased
                 item.imageData = garment.imageData
+                item.exitReason = garment.exit?.reason
+                item.exitDate = garment.exit?.date
+                item.salePrice = garment.exit?.salePrice
             }
 
             for wear in garment.wears {
@@ -249,7 +260,9 @@ extension WardrobeBackup {
 enum WardrobeSpreadsheet {
     /// One row per garment. Numbers and dates use fixed formats, so any spreadsheet app reads them.
     static func csv(for items: [WardrobeItem], currencyCode: String) -> String {
-        let header = ["Name", "Category", "Price", "Currency", "Purchased", "Wears", "Cost per wear", "Last worn"]
+        let header = [
+            "Name", "Category", "Price", "Currency", "Purchased", "Wears", "Cost per wear", "Last worn", "Status", "Sold for"
+        ]
         let rows = items.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }.map { item in
             [
                 item.name,
@@ -259,7 +272,9 @@ enum WardrobeSpreadsheet {
                 day(item.datePurchased),
                 String(item.totalWears),
                 amount(item.costPerWear),
-                item.lastWorn.map { day($0) } ?? ""
+                item.lastWorn.map { day($0) } ?? "",
+                item.exit?.rawValue ?? "In wardrobe",
+                item.salePrice.map { amount($0) } ?? ""
             ]
         }
         return ([header] + rows)

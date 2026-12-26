@@ -17,6 +17,7 @@ Find out what your clothes really cost. WearCost divides what you paid for each 
 - **Stylist:** a daily outfit that suits the weather and favours the pieces that gain most from another wear.
 - **Lookbook:** save outfits and log them again in one tap.
 - **Analytics:** price against wears, most and least worn pieces, and spending by category.
+- **Sold and donated:** what you got back comes off the cost, and past garments keep their history.
 - **Your currency, your cutoffs:** set what counts as good value per wear.
 - **Backup and export:** save everything, photos included, to one file and restore it later, or export a spreadsheet.
 - **Reminders, Siri and Shortcuts** for logging.

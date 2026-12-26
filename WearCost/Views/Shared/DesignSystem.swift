@@ -39,6 +39,59 @@ extension View {
     }
 }
 
+/// Card that opens another screen: an icon, a title, one line of detail and a chevron.
+struct DisclosureCard<Destination: View>: View {
+    let icon: String
+    let title: String
+    let detail: String
+    @ViewBuilder let destination: () -> Destination
+
+    var body: some View {
+        NavigationLink(destination: destination) {
+            DisclosureCardLabel(icon: icon, title: title, detail: detail)
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+/// The look of a `DisclosureCard`, for buttons that open a sheet.
+struct DisclosureCardLabel: View {
+    let icon: String
+    let title: String
+    let detail: String
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Image(systemName: icon)
+                .font(.title3)
+                .foregroundStyle(Color.accentColor)
+                .frame(width: 40, height: 40)
+                .background(Color.accentColor.opacity(0.12), in: Circle())
+                .accessibilityHidden(true)
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.primary)
+                Text(detail)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+
+            Spacer(minLength: 0)
+
+            Image(systemName: "chevron.right")
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(.tertiary)
+                .accessibilityHidden(true)
+        }
+        .multilineTextAlignment(.leading)
+        .card(padding: 12)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+    }
+}
+
 // MARK: - Buttons
 
 /// Full-width filled action.

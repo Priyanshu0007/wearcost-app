@@ -99,6 +99,11 @@ final class WardrobeItem {
     var datePurchased: Date
     @Attribute(.externalStorage) var imageData: Data?
 
+    /// Set together by `leaveWardrobe`; all nil while the garment is owned.
+    var exitReason: String?
+    var exitDate: Date?
+    var salePrice: Double?
+
     @Relationship(deleteRule: .cascade, inverse: \WearLog.item)
     var wearLogs: [WearLog]? = []
 
@@ -132,11 +137,14 @@ final class WardrobeItem {
         wearLogs?.map(\.loggedAt).max()
     }
 
+    /// What the garment has cost so far: the price, less anything it was sold for. Never below zero.
+    var netCost: Double {
+        max(0, purchasePrice - (salePrice ?? 0))
+    }
+
+    /// Net cost ÷ wears. An unworn garment counts as its full net cost.
     var costPerWear: Double {
-        guard let wears = wearLogs, !wears.isEmpty else {
-            return purchasePrice
-        }
-        return purchasePrice / Double(wears.count)
+        netCost / Double(max(1, totalWears))
     }
 
     var garmentCategory: GarmentCategory {
@@ -152,11 +160,11 @@ final class WardrobeItem {
 
     /// Projected Cost-Per-Wear if worn one more time
     var nextCostPerWear: Double {
-        purchasePrice / Double(totalWears + 1)
+        netCost / Double(totalWears + 1)
     }
 
     /// Amount by which CPW drops upon the next wear.
-    /// Zero for an unworn piece: its first wear costs the full purchase price.
+    /// Zero for an unworn piece: its first wear costs the full amount.
     var cpwDropNextWear: Double {
         max(0.0, costPerWear - nextCostPerWear)
     }
@@ -164,7 +172,7 @@ final class WardrobeItem {
     /// Calculates wears needed to reach a target CPW
     func wearsNeeded(forTargetCPW target: Double) -> Int {
         guard target > 0 else { return 0 }
-        let requiredTotal = Int(ceil(purchasePrice / target))
+        let requiredTotal = Int(ceil(netCost / target))
         return max(0, requiredTotal - totalWears)
     }
 

@@ -6,7 +6,7 @@ struct CreateOutfitSheetView: View {
     @Environment(\.dismiss) private var dismiss
     @ObservedObject private var currencyManager = CurrencyManager.shared
 
-    @Query(sort: \WardrobeItem.name) private var allItems: [WardrobeItem]
+    @Query(filter: WardrobeItem.inWardrobe, sort: \WardrobeItem.name) private var allItems: [WardrobeItem]
 
     @State private var outfitName: String = ""
     @State private var occasion: String = "Casual"
@@ -100,7 +100,7 @@ struct CreateOutfitSheetView: View {
 
     // MARK: - Metrics Summary
     private var outfitMetricsSection: some View {
-        let totalCost = selectedItems.reduce(0.0) { $0 + $1.purchasePrice }
+        let totalCost = selectedItems.reduce(0.0) { $0 + $1.netCost }
         let averageCPW = selectedItems.reduce(0.0) { $0 + $1.costPerWear } / Double(max(1, selectedItems.count))
 
         return MetricRow {
