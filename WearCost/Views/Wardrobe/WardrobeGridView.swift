@@ -2,8 +2,8 @@ import SwiftUI
 import SwiftData
 
 enum SortOption: String, CaseIterable, Identifiable {
-    case cpwAscending = "CPW: Low to High"
-    case cpwDescending = "CPW: High to Low"
+    case cpwAscending = "Lowest Cost per Wear"
+    case cpwDescending = "Highest Cost per Wear"
     case wearsDescending = "Most Worn"
     case priceDescending = "Highest Price"
     case newest = "Recently Added"
@@ -13,7 +13,8 @@ enum SortOption: String, CaseIterable, Identifiable {
 
 struct WardrobeGridView: View {
     @Environment(\.modelContext) private var modelContext
-    @Query private var items: [WardrobeItem]
+    @Query(filter: WardrobeItem.inWardrobe) private var items: [WardrobeItem]
+    @Query(filter: WardrobeItem.pastGarments) private var pastItems: [WardrobeItem]
     @ObservedObject private var currencyManager = CurrencyManager.shared
     @ObservedObject private var thresholdManager = ThresholdManager.shared
 
@@ -22,22 +23,37 @@ struct WardrobeGridView: View {
     @State private var selectedCategory: String? = nil
     @State private var searchText: String = ""
     @State private var sortOption: SortOption = .cpwAscending
-    @State private var showingAddSheet = false
-    @State private var showingDailyLogSheet = false
+    @State private var activeSheet: ActiveSheet?
 
-    private let columns = [
-        GridItem(.adaptive(minimum: 160, maximum: 200), spacing: 14)
-    ]
+    private enum ActiveSheet: Identifiable, Hashable {
+        case addGarment(GarmentDraft?)
+        case dailyLog
+        case purchaseCheck
+
+        var id: Self { self }
+    }
+
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    private var columns: [GridItem] {
+        dynamicTypeSize.isAccessibilitySize
+            ? [GridItem(.flexible())]
+            : [GridItem(.adaptive(minimum: 155, maximum: 240), spacing: 14)]
+    }
 
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(spacing: 16) {
-                    // Category Filter Pills
-                    categoryFilterBar
+                VStack(spacing: 14) {
+                    if !items.isEmpty {
+                        CategoryFilterBar(items: items, selection: $selectedCategory)
+                        portfolioOverviewCard
 
-                    // Portfolio mini-banner
-                    portfolioOverviewCard
+                        if searchText.isEmpty, selectedCategory == nil {
+                            ForgottenClothesLink(items: items)
+                                .padding(.horizontal, 16)
+                        }
+                    }
 
                     // Main Items Grid or Empty State
                     if filteredItems.isEmpty {
@@ -57,6 +73,11 @@ struct WardrobeGridView: View {
                         }
                         .padding(.horizontal, 16)
                     }
+
+                    if !pastItems.isEmpty, searchText.isEmpty, selectedCategory == nil {
+                        PastGarmentsLink(items: pastItems)
+                            .padding(.horizontal, 16)
+                    }
                 }
                 .padding(.vertical, 12)
             }
@@ -71,9 +92,9 @@ struct WardrobeGridView: View {
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Button {
-                        showingDailyLogSheet = true
+                        activeSheet = .dailyLog
                     } label: {
-                        Label("Daily Outfit", systemImage: "sparkles")
+                        Label("Log Outfit", systemImage: "calendar.badge.plus")
                     }
                 }
 
@@ -85,138 +106,88 @@ struct WardrobeGridView: View {
                             }
                         }
                     } label: {
-                        Image(systemName: "arrow.up.arrow.down.circle")
+                        Label("Sort", systemImage: "arrow.up.arrow.down")
                     }
+                    .disabled(items.isEmpty)
 
-                    Button {
-                        showingAddSheet = true
+                    Menu {
+                        Button {
+                            activeSheet = .addGarment(nil)
+                        } label: {
+                            Label("Add Garment", systemImage: "tshirt")
+                        }
+                        Button {
+                            activeSheet = .purchaseCheck
+                        } label: {
+                            Label("Should I Buy This?", systemImage: "questionmark.circle")
+                        }
                     } label: {
-                        Image(systemName: "plus")
-                            .fontWeight(.semibold)
+                        Label("Add", systemImage: "plus")
                     }
                 }
             }
-            .sheet(isPresented: $showingAddSheet) {
-                AddItemSheetView()
-            }
-            .sheet(isPresented: $showingDailyLogSheet) {
-                DailyLogSheetView()
-            }
-        }
-    }
-
-    // MARK: - Category Filter Bar
-    private var categoryFilterBar: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                CategoryPill(
-                    title: "All",
-                    icon: "square.grid.2x2.fill",
-                    isSelected: selectedCategory == nil,
-                    count: items.count
-                ) {
-                    selectedCategory = nil
-                }
-
-                ForEach(GarmentCategory.allCases) { category in
-                    let categoryCount = items.filter { $0.category == category.rawValue }.count
-                    CategoryPill(
-                        title: category.rawValue,
-                        icon: category.iconName,
-                        isSelected: selectedCategory == category.rawValue,
-                        count: categoryCount,
-                        activeColor: category.color
-                    ) {
-                        selectedCategory = category.rawValue
-                    }
+            .sheet(item: $activeSheet) { sheet in
+                switch sheet {
+                case .addGarment(let draft):
+                    AddItemSheetView(draft: draft)
+                case .dailyLog:
+                    DailyLogSheetView()
+                case .purchaseCheck:
+                    PurchaseCheckView { activeSheet = .addGarment($0) }
                 }
             }
-            .padding(.horizontal, 16)
         }
     }
 
     // MARK: - Portfolio Overview Card
     private var portfolioOverviewCard: some View {
-        HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text("WARDROBE VALUE")
-                    .font(.system(size: 10, weight: .bold))
-                    .foregroundStyle(.secondary)
-                let totalSpent = items.reduce(0.0) { $0 + $1.purchasePrice }
-                Text(currencyManager.formatCompact(totalSpent))
-                    .font(.system(size: 18, weight: .bold, design: .rounded))
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
+        let totalSpent = items.reduce(0.0) { $0 + $1.netCost }
+        let totalWears = items.reduce(0) { $0 + $1.totalWears }
+        let averageCPW = totalSpent / Double(max(1, totalWears))
 
-            Divider()
-                .frame(height: 28)
-
-            VStack(alignment: .leading, spacing: 2) {
-                Text("AVG CPW")
-                    .font(.system(size: 10, weight: .bold))
-                    .foregroundStyle(.secondary)
-                let avgCPW = items.isEmpty ? 0.0 : (items.reduce(0.0) { $0 + $1.costPerWear } / Double(items.count))
-                Text(currencyManager.format(avgCPW))
-                    .font(.system(size: 18, weight: .bold, design: .rounded))
-                    .foregroundStyle(thresholdManager.tier(for: avgCPW).color)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-
-            Divider()
-                .frame(height: 28)
-
-            VStack(alignment: .leading, spacing: 2) {
-                Text("TOTAL WEARS")
-                    .font(.system(size: 10, weight: .bold))
-                    .foregroundStyle(.secondary)
-                let totalWears = items.reduce(0) { $0 + $1.totalWears }
-                Text("\(totalWears)")
-                    .font(.system(size: 18, weight: .bold, design: .rounded))
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
+        return MetricRow {
+            MetricView(label: "Total spent", value: currencyManager.formatCompact(totalSpent))
+            MetricView(
+                label: "Avg. per wear",
+                value: currencyManager.format(averageCPW),
+                valueColor: thresholdManager.tier(for: averageCPW).color
+            )
+            MetricView(label: "Total wears", value: totalWears.formatted())
         }
+        .card(padding: 14)
         .padding(.horizontal, 16)
-        .padding(.vertical, 12)
-        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16))
-        .padding(.horizontal, 16)
+        .animation(.snappy, value: totalWears)
     }
 
     // MARK: - Empty State
+    @ViewBuilder
     private var emptyStateView: some View {
-        VStack(spacing: 16) {
-            Image(systemName: selectedCategory == nil ? "hanger" : "magnifyingglass")
-                .font(.system(size: 56))
-                .foregroundStyle(.secondary)
-                .padding(.top, 40)
-
-            Text(items.isEmpty ? "Your Wardrobe is Empty" : "No Matching Items")
-                .font(.headline)
-
-            Text(items.isEmpty
-                 ? "Add your first garment cutout to start tracking your Cost-Per-Wear metrics."
-                 : "Try changing your search term or category filter.")
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-                .padding(.horizontal, 32)
-
-            if items.isEmpty {
+        if items.isEmpty {
+            ContentUnavailableView {
+                Label("Your wardrobe is empty", systemImage: "hanger")
+            } description: {
+                Text("Add a garment and what you paid for it. Every wear you log brings its cost per wear down.")
+            } actions: {
                 Button {
-                    showingAddSheet = true
+                    activeSheet = .addGarment(nil)
                 } label: {
                     Label("Add First Garment", systemImage: "plus")
-                        .font(.headline)
-                        .padding(.horizontal, 24)
-                        .padding(.vertical, 12)
-                        .background(Color.accentColor)
-                        .foregroundColor(.white)
-                        .clipShape(Capsule())
                 }
-                .padding(.top, 8)
+                .buttonStyle(PrimaryActionButtonStyle())
+                .frame(maxWidth: 260)
             }
+            .containerRelativeFrame(.vertical) { height, _ in height * (pastItems.isEmpty ? 0.85 : 0.7) }
+        } else if searchText.isEmpty {
+            ContentUnavailableView {
+                Label("Nothing here yet", systemImage: "hanger")
+            } description: {
+                Text("You have no garments in this category.")
+            }
+            .padding(.vertical, 40)
+        } else {
+            ContentUnavailableView.search(text: searchText)
+                .padding(.vertical, 40)
         }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 40)
     }
 
     // MARK: - Filtered & Sorted Items
@@ -248,38 +219,5 @@ struct WardrobeGridView: View {
         }
 
         return result
-    }
-}
-
-// MARK: - Category Pill Component
-struct CategoryPill: View {
-    let title: String
-    let icon: String
-    let isSelected: Bool
-    let count: Int
-    var activeColor: Color = .accentColor
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: 6) {
-                Image(systemName: icon)
-                    .font(.caption)
-                Text(title)
-                    .font(.caption.weight(.semibold))
-                Text("\(count)")
-                    .font(.system(size: 10, weight: .bold))
-                    .padding(.horizontal, 5)
-                    .padding(.vertical, 2)
-                    .background(isSelected ? Color.white.opacity(0.25) : Color(uiColor: .tertiarySystemGroupedBackground), in: Capsule())
-            }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 8)
-            .background(isSelected ? activeColor : Color(uiColor: .secondarySystemGroupedBackground))
-            .foregroundStyle(isSelected ? .white : .primary)
-            .clipShape(Capsule())
-            .shadow(color: isSelected ? activeColor.opacity(0.25) : .clear, radius: 4, x: 0, y: 2)
-        }
-        .buttonStyle(.plain)
     }
 }

@@ -6,7 +6,7 @@ struct CreateOutfitSheetView: View {
     @Environment(\.dismiss) private var dismiss
     @ObservedObject private var currencyManager = CurrencyManager.shared
 
-    @Query(sort: \WardrobeItem.name) private var allItems: [WardrobeItem]
+    @Query(filter: WardrobeItem.inWardrobe, sort: \WardrobeItem.name) private var allItems: [WardrobeItem]
 
     @State private var outfitName: String = ""
     @State private var occasion: String = "Casual"
@@ -17,7 +17,7 @@ struct CreateOutfitSheetView: View {
     private let occasions = ["Casual", "Work", "Formal", "Weekend", "Evening", "Travel", "Cold Weather"]
 
     private let columns = [
-        GridItem(.adaptive(minimum: 100, maximum: 130), spacing: 12)
+        GridItem(.adaptive(minimum: 104, maximum: 160), spacing: 12)
     ]
 
     var body: some View {
@@ -33,15 +33,16 @@ struct CreateOutfitSheetView: View {
                     }
 
                     // Category Filter Pills
-                    categoryFilterRow
+                    CategoryFilterBar(items: allItems, selection: $selectedCategoryFilter)
 
                     // Garment Selector Grid
                     garmentsSelectionGrid
                 }
                 .padding(.vertical, 16)
             }
+            .scrollDismissesKeyboard(.interactively)
             .background(Color(uiColor: .systemGroupedBackground))
-            .navigationTitle("Create Outfit Combo")
+            .navigationTitle("New Outfit")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -62,193 +63,66 @@ struct CreateOutfitSheetView: View {
     // MARK: - Details Section
     private var detailsSection: some View {
         VStack(alignment: .leading, spacing: 12) {
-            TextField("Outfit Name (e.g. Office Formal, Weekend Denim)", text: $outfitName)
+            TextField("Outfit name", text: $outfitName)
                 .font(.headline)
-                .padding(12)
+                .padding(14)
                 .background(Color(uiColor: .secondarySystemGroupedBackground))
-                .clipShape(RoundedRectangle(cornerRadius: 12))
+                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
 
             // Quick Occasion Tags
             VStack(alignment: .leading, spacing: 6) {
-                Text("OCCASION")
-                    .font(.caption2.weight(.bold))
+                Text("Occasion")
+                    .font(.subheadline.weight(.medium))
                     .foregroundStyle(.secondary)
 
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
                         ForEach(occasions, id: \.self) { occ in
-                            Button {
+                            FilterChip(title: occ, isSelected: occasion == occ) {
                                 occasion = occ
-                            } label: {
-                                Text(occ)
-                                    .font(.caption.weight(.medium))
-                                    .padding(.horizontal, 12)
-                                    .padding(.vertical, 6)
-                                    .background(occasion == occ ? Color.accentColor : Color(uiColor: .secondarySystemGroupedBackground))
-                                    .foregroundStyle(occasion == occ ? .white : .primary)
-                                    .clipShape(Capsule())
                             }
-                            .buttonStyle(.plain)
                         }
                     }
+                    .padding(.horizontal, 16)
                 }
+                .padding(.horizontal, -16)
             }
 
-            TextField("Notes (optional)", text: $notes)
+            TextField("Notes (optional)", text: $notes, axis: .vertical)
+                .lineLimit(1...4)
                 .font(.subheadline)
-                .padding(10)
+                .padding(14)
                 .background(Color(uiColor: .secondarySystemGroupedBackground))
-                .clipShape(RoundedRectangle(cornerRadius: 10))
+                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         }
         .padding(.horizontal, 16)
     }
 
     // MARK: - Metrics Summary
     private var outfitMetricsSection: some View {
-        HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text("TOTAL VALUE")
-                    .font(.caption2.weight(.bold))
-                    .foregroundStyle(.secondary)
-                let totalCost = selectedItems.reduce(0.0) { $0 + $1.purchasePrice }
-                Text(currencyManager.format(totalCost))
-                    .font(.subheadline.weight(.bold))
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
+        let totalCost = selectedItems.reduce(0.0) { $0 + $1.netCost }
+        let averageCPW = selectedItems.reduce(0.0) { $0 + $1.costPerWear } / Double(max(1, selectedItems.count))
 
-            Divider()
-                .frame(height: 24)
-
-            VStack(alignment: .leading, spacing: 2) {
-                Text("AVG CPW")
-                    .font(.caption2.weight(.bold))
-                    .foregroundStyle(.secondary)
-                let avgCPW = selectedItems.isEmpty ? 0.0 : (selectedItems.reduce(0.0) { $0 + $1.costPerWear } / Double(selectedItems.count))
-                Text(currencyManager.format(avgCPW))
-                    .font(.subheadline.weight(.bold))
-                    .foregroundStyle(ThresholdManager.shared.tier(for: avgCPW).color)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-
-            Divider()
-                .frame(height: 24)
-
-            VStack(alignment: .leading, spacing: 2) {
-                Text("PIECES")
-                    .font(.caption2.weight(.bold))
-                    .foregroundStyle(.secondary)
-                Text("\(selectedItems.count)")
-                    .font(.subheadline.weight(.bold))
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
+        return MetricRow {
+            MetricView(label: "Pieces", value: selectedItems.count.formatted())
+            MetricView(label: "Total value", value: currencyManager.formatCompact(totalCost))
+            MetricView(
+                label: "Avg. per wear",
+                value: currencyManager.format(averageCPW),
+                valueColor: ThresholdManager.shared.tier(for: averageCPW).color
+            )
         }
-        .padding(12)
-        .background(Color(uiColor: .secondarySystemGroupedBackground))
-        .clipShape(RoundedRectangle(cornerRadius: 14))
+        .card(padding: 14)
         .padding(.horizontal, 16)
-    }
-
-    // MARK: - Category Filter Row
-    private var categoryFilterRow: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                Button {
-                    selectedCategoryFilter = nil
-                } label: {
-                    Text("All (\(allItems.count))")
-                        .font(.caption.weight(.semibold))
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 6)
-                        .background(selectedCategoryFilter == nil ? Color.accentColor : Color(uiColor: .secondarySystemGroupedBackground))
-                        .foregroundStyle(selectedCategoryFilter == nil ? .white : .primary)
-                        .clipShape(Capsule())
-                }
-
-                ForEach(GarmentCategory.allCases) { cat in
-                    let isSelected = selectedCategoryFilter == cat.rawValue
-                    let count = allItems.filter { $0.category == cat.rawValue }.count
-                    Button {
-                        selectedCategoryFilter = cat.rawValue
-                    } label: {
-                        HStack(spacing: 4) {
-                            Image(systemName: cat.iconName)
-                            Text("\(cat.rawValue) (\(count))")
-                        }
-                        .font(.caption.weight(.semibold))
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 6)
-                        .background(isSelected ? cat.color : Color(uiColor: .secondarySystemGroupedBackground))
-                        .foregroundStyle(isSelected ? .white : .primary)
-                        .clipShape(Capsule())
-                    }
-                }
-            }
-            .padding(.horizontal, 16)
-        }
     }
 
     // MARK: - Garments Grid
     private var garmentsSelectionGrid: some View {
         LazyVGrid(columns: columns, spacing: 12) {
             ForEach(displayedItems) { item in
-                let isSelected = selectedItemIDs.contains(item.id)
-                Button {
+                GarmentSelectCard(item: item, isSelected: selectedItemIDs.contains(item.id)) {
                     toggleItem(item)
-                } label: {
-                    VStack(alignment: .leading, spacing: 6) {
-                        ZStack(alignment: .topTrailing) {
-                            RoundedRectangle(cornerRadius: 12)
-                                .fill(Color(uiColor: .secondarySystemGroupedBackground))
-                                .frame(height: 95)
-
-                            if let imageData = item.imageData, let img = UIImage(data: imageData) {
-                                Image(uiImage: img)
-                                    .resizable()
-                                    .scaledToFit()
-                                    .padding(6)
-                                    .frame(maxWidth: .infinity, maxHeight: 95)
-                            } else {
-                                Image(systemName: item.garmentCategory.iconName)
-                                    .font(.system(size: 28))
-                                    .foregroundStyle(item.garmentCategory.color)
-                                    .frame(maxWidth: .infinity, maxHeight: 95)
-                            }
-
-                            // Selection Check
-                            ZStack {
-                                Circle()
-                                    .fill(isSelected ? Color.accentColor : Color.black.opacity(0.3))
-                                    .frame(width: 22, height: 22)
-                                if isSelected {
-                                    Image(systemName: "checkmark")
-                                        .font(.system(size: 11, weight: .bold))
-                                        .foregroundStyle(.white)
-                                }
-                            }
-                            .padding(6)
-                        }
-
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(item.name)
-                                .font(.caption2.weight(.semibold))
-                                .lineLimit(1)
-                                .foregroundStyle(.primary)
-
-                            Text(currencyManager.format(item.costPerWear))
-                                .font(.system(size: 10, weight: .bold))
-                                .foregroundStyle(item.utilityTier.color)
-                        }
-                        .padding(.horizontal, 2)
-                    }
-                    .padding(6)
-                    .background(Color(uiColor: .systemBackground))
-                    .clipShape(RoundedRectangle(cornerRadius: 14))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 14)
-                            .stroke(isSelected ? Color.accentColor : Color.clear, lineWidth: 2)
-                    )
                 }
-                .buttonStyle(.plain)
             }
         }
         .padding(.horizontal, 16)
@@ -285,7 +159,7 @@ struct CreateOutfitSheetView: View {
             occasion: occasion,
             createdAt: Date(),
             lastWorn: nil,
-            notes: notes.trimmingCharacters(in: .whitespaces).isEmpty ? nil : notes,
+            notes: notes.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : notes.trimmingCharacters(in: .whitespacesAndNewlines),
             items: selectedItems
         )
 

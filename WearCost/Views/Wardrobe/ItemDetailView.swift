@@ -10,37 +10,40 @@ struct ItemDetailView: View {
     @Bindable var item: WardrobeItem
     @State private var showingDeleteConfirmation = false
     @State private var showingEditSheet = false
-    @State private var isAnimatingWearAction = false
-    @State private var tabVisibility: Visibility = .hidden
+    @State private var showingExitSheet = false
+    @State private var showingAllLogs = false
 
     var body: some View {
         ScrollView {
-            VStack(spacing: 24) {
+            VStack(spacing: 16) {
                 // Cutout Hero Display
                 imageHeroSection
 
                 // Key CPW & Stats Grid
                 statsMetricsSection
 
-                // Target Milestones Card
-                milestoneSection
+                if item.isInWardrobe {
+                    // Quick Log Wear Button
+                    quickLogButton
 
-                // Quick Log Wear Button
-                quickLogButton
+                    // Target Milestones Card
+                    milestoneSection
+                } else {
+                    exitSection
+                }
+
+                CareCostsSection(item: item)
 
                 // Wear History Section
                 wearHistorySection
             }
             .padding(.horizontal, 16)
-            .padding(.vertical, 20)
+            .padding(.top, 8)
+            .padding(.bottom, 24)
         }
         .background(Color(uiColor: .systemGroupedBackground).ignoresSafeArea())
         .navigationTitle(item.name)
         .navigationBarTitleDisplayMode(.inline)
-        .toolbarVisibility(tabVisibility, for: .tabBar)
-        .onDisappear {
-            tabVisibility = .visible
-        }
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
@@ -50,185 +53,178 @@ struct ItemDetailView: View {
                         Label("Edit Details", systemImage: "pencil")
                     }
 
+                    if item.isInWardrobe {
+                        Button {
+                            showingExitSheet = true
+                        } label: {
+                            Label("Sold or Donated", systemImage: "tag")
+                        }
+                    } else {
+                        Button {
+                            returnToWardrobe()
+                        } label: {
+                            Label("Return to Wardrobe", systemImage: "arrow.uturn.backward")
+                        }
+                    }
+
+                    Divider()
+
                     Button(role: .destructive) {
                         showingDeleteConfirmation = true
                     } label: {
-                        Label("Delete Item", systemImage: "trash")
+                        Label("Delete Garment", systemImage: "trash")
                     }
                 } label: {
-                    Image(systemName: "ellipsis.circle")
+                    Label("More", systemImage: "ellipsis")
+                }
+                .confirmationDialog(
+                    "Delete \(item.name)?",
+                    isPresented: $showingDeleteConfirmation,
+                    titleVisibility: .visible
+                ) {
+                    Button("Delete Garment", role: .destructive) {
+                        deleteItem()
+                    }
+                    Button("Cancel", role: .cancel) {}
+                } message: {
+                    Text("Its wear history is deleted too. This can't be undone.")
                 }
             }
         }
-        .confirmationDialog(
-            "Delete \(item.name)?",
-            isPresented: $showingDeleteConfirmation,
-            titleVisibility: .visible
-        ) {
-            Button("Delete Item", role: .destructive) {
-                deleteItem()
-            }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("This will permanently delete this garment and all associated wear logs.")
-        }
         .sheet(isPresented: $showingEditSheet) {
             EditItemSheet(item: item)
+        }
+        .sheet(isPresented: $showingExitSheet) {
+            GarmentExitSheet(item: item)
         }
     }
 
     // MARK: - Hero Image Section
     private var imageHeroSection: some View {
-        ZStack {
-            RoundedRectangle(cornerRadius: 24, style: .continuous)
-                .fill(Color(uiColor: .secondarySystemGroupedBackground))
-                .shadow(color: .black.opacity(0.04), radius: 10, x: 0, y: 4)
+        VStack(spacing: 12) {
+            GarmentTile(item: item, height: 280, cornerRadius: 20)
 
-            if let imageData = item.imageData, let uiImage = UIImage(data: imageData) {
-                Image(uiImage: uiImage)
-                    .resizable()
-                    .scaledToFit()
-                    .frame(maxHeight: 260)
-                    .padding(20)
-                    .shadow(color: .black.opacity(0.12), radius: 12, x: 0, y: 8)
-            } else {
-                VStack(spacing: 12) {
-                    Image(systemName: item.garmentCategory.iconName)
-                        .font(.system(size: 64))
-                        .foregroundStyle(item.garmentCategory.color)
-                    Text("No Cutout Available")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                }
-                .frame(height: 220)
+            HStack(spacing: 6) {
+                item.garmentCategory.icon
+                    .foregroundStyle(item.garmentCategory.color)
+                    .accessibilityHidden(true)
+                Text(item.category)
+                Spacer()
+                Text("Bought \(item.datePurchased.formatted(date: .abbreviated, time: .omitted)), \(ownershipText)")
             }
-        }
-        .frame(height: 280)
-        .overlay(alignment: .topTrailing) {
-            categoryBadge
-                .padding(16)
+            .font(.footnote)
+            .foregroundStyle(.secondary)
+            .padding(.horizontal, 4)
         }
     }
 
-    private var categoryBadge: some View {
-        HStack(spacing: 6) {
-            Image(systemName: item.garmentCategory.iconName)
-            Text(item.category)
-        }
-        .font(.caption.weight(.semibold))
-        .padding(.horizontal, 10)
-        .padding(.vertical, 6)
-        .background(.ultraThinMaterial, in: Capsule())
-        .foregroundStyle(item.garmentCategory.color)
+    private var ownershipText: String {
+        let days = Calendar.current.dateComponents([.day], from: item.datePurchased, to: Date()).day ?? 0
+        return days <= 0 ? "new today" : "\(days.counted("day")) ago"
     }
 
     // MARK: - Stats Section
     private var statsMetricsSection: some View {
-        VStack(spacing: 14) {
-            HStack(spacing: 14) {
-                // Cost-per-wear Card
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("COST PER WEAR")
-                        .font(.caption2.weight(.bold))
+        VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(alignment: .firstTextBaseline, spacing: 4) {
+                    Text(currencyManager.format(item.costPerWear))
+                        .font(.system(.largeTitle, design: .rounded, weight: .bold))
+                        .foregroundStyle(item.utilityTier.color)
+                        .contentTransition(.numericText(countsDown: true))
+                    Text("per wear")
+                        .font(.subheadline)
                         .foregroundStyle(.secondary)
+                }
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
 
-                    HStack(alignment: .firstTextBaseline, spacing: 2) {
-                        Text(currencyManager.format(item.costPerWear))
-                            .font(.system(size: 32, weight: .bold, design: .rounded))
-                            .foregroundStyle(item.utilityTier.color)
-                        Text("/ wear")
-                            .font(.caption.weight(.medium))
-                            .foregroundStyle(.secondary)
-                    }
-
-                    HStack(spacing: 4) {
-                        Image(systemName: item.utilityTier.iconName)
-                        Text(item.utilityTier.rawValue)
-                    }
-                    .font(.caption.weight(.semibold))
+                Label(item.utilityTier.rawValue, systemImage: item.utilityTier.iconName)
+                    .font(.footnote.weight(.semibold))
                     .foregroundStyle(item.utilityTier.color)
-                }
-                .padding(16)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16))
-
-                // Total Wears Card
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("TOTAL WEARS")
-                        .font(.caption2.weight(.bold))
-                        .foregroundStyle(.secondary)
-
-                    HStack(alignment: .firstTextBaseline, spacing: 4) {
-                        Text("\(item.totalWears)")
-                            .font(.system(size: 32, weight: .bold, design: .rounded))
-                        Text(item.totalWears == 1 ? "time" : "times")
-                            .font(.caption.weight(.medium))
-                            .foregroundStyle(.secondary)
-                    }
-
-                    Text("Original: \(currencyManager.format(item.purchasePrice))")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-                .padding(16)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16))
             }
+            .accessibilityElement(children: .combine)
 
-            // Secondary metrics row
-            HStack {
-                Label("Purchased \(item.datePurchased.formatted(date: .abbreviated, time: .omitted))", systemImage: "calendar")
-                Spacer()
-                let days = max(1, Calendar.current.dateComponents([.day], from: item.datePurchased, to: Date()).day ?? 1)
-                Text("\(days) days owned")
+            Divider()
+
+            MetricRow {
+                MetricView(
+                    label: item.careCost > 0 ? "Price + care" : "Price paid",
+                    value: currencyManager.formatShort(item.purchasePrice + item.careCost)
+                )
+                MetricView(label: "Total wears", value: item.totalWears.formatted())
+                if let salePrice = item.salePrice {
+                    MetricView(label: "Sold for", value: currencyManager.formatShort(salePrice))
+                } else if item.isInWardrobe, item.totalWears > 0 {
+                    MetricView(label: "After next wear", value: currencyManager.format(item.nextCostPerWear))
+                }
             }
-            .font(.caption)
-            .foregroundStyle(.secondary)
-            .padding(.horizontal, 6)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .card()
     }
 
     // MARK: - Milestones Section
     private var milestoneSection: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Image(systemName: "target")
-                    .foregroundStyle(Color.accentColor)
-                Text("Utility Milestone")
-                    .font(.headline)
-                Spacer()
-            }
-
+        VStack(alignment: .leading, spacing: 10) {
             if let milestone = item.nextMilestone {
-                VStack(alignment: .leading, spacing: 8) {
-                    HStack {
-                        Text("Target: \(currencyManager.format(milestone.targetCPW)) / wear")
-                            .font(.subheadline.weight(.semibold))
-                        Spacer()
-                        Text("\(milestone.wearsNeeded) more wear\(milestone.wearsNeeded == 1 ? "" : "s")")
-                            .font(.subheadline.weight(.bold))
-                            .foregroundStyle(Color.accentColor)
-                    }
-
-                    ProgressView(value: milestone.progress)
-                        .tint(Color.accentColor)
-
-                    Text("Wear this item \(milestone.wearsNeeded) more \(milestone.wearsNeeded == 1 ? "time" : "times") to bring your cost per wear down to \(currencyManager.format(milestone.targetCPW)).")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                HStack(alignment: .firstTextBaseline) {
+                    Text("Next goal")
+                        .font(.headline)
+                    Spacer()
+                    Text("\(currencyManager.formatShort(milestone.targetCPW)) per wear")
+                        .font(.subheadline.weight(.semibold))
                 }
+
+                ProgressView(value: milestone.progress)
+                    .tint(Color.accentColor)
+                    .animation(.snappy, value: milestone.progress)
+
+                Text("\(milestone.wearsNeeded.counted("more wear")) to get there.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
             } else {
-                HStack(spacing: 8) {
+                Label {
+                    Text("Every goal reached. This one has earned its place.")
+                } icon: {
                     Image(systemName: "star.fill")
                         .foregroundStyle(.yellow)
-                    Text("Top Utility Achieved! Below \(currencyManager.format(thresholdManager.highThreshold)) per wear.")
-                        .font(.subheadline.weight(.medium))
                 }
-                .padding(.vertical, 4)
+                .font(.subheadline.weight(.medium))
             }
         }
-        .padding(18)
-        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 18))
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .card()
+    }
+
+    // MARK: - Sold or Donated
+    private var exitSection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(item.exitSummary)
+                    .font(.headline)
+                Text("It's out of your wardrobe, outfits and suggestions. Its wear history stays here.")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            HStack(spacing: 10) {
+                Button("Change") { showingExitSheet = true }
+                Button("Return to Wardrobe") { returnToWardrobe() }
+            }
+            .buttonStyle(TintedActionButtonStyle())
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .card()
+    }
+
+    private func returnToWardrobe() {
+        withAnimation(.snappy) {
+            item.returnToWardrobe()
+            try? modelContext.save()
+        }
+        UINotificationFeedbackGenerator().notificationOccurred(.success)
     }
 
     // MARK: - Quick Log Button
@@ -236,19 +232,9 @@ struct ItemDetailView: View {
         Button {
             logSingleWear()
         } label: {
-            HStack(spacing: 8) {
-                Image(systemName: "plus.circle.fill")
-                    .font(.title3)
-                Text("Log Wear Today (+1)")
-                    .font(.headline)
-            }
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 14)
-            .background(Color.accentColor)
-            .foregroundColor(.white)
-            .clipShape(RoundedRectangle(cornerRadius: 16))
-            .scaleEffect(isAnimatingWearAction ? 0.96 : 1.0)
+            Label("Log Wear Today", systemImage: "plus")
         }
+        .buttonStyle(PrimaryActionButtonStyle())
     }
 
     // MARK: - Wear History Section
@@ -258,35 +244,31 @@ struct ItemDetailView: View {
                 Text("Wear History")
                     .font(.headline)
                 Spacer()
-                Text("\(sortedLogs.count) entries")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                if !sortedLogs.isEmpty {
+                    Text(sortedLogs.count.counted("wear"))
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
             }
+            .padding(.horizontal, 4)
 
             if sortedLogs.isEmpty {
-                VStack(spacing: 8) {
-                    Image(systemName: "clock.badge.questionmark")
-                        .font(.largeTitle)
-                        .foregroundStyle(.secondary)
-                    Text("No wears recorded yet.")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                    Text("Tap 'Log Wear Today' to record your first wear.")
-                        .font(.caption)
-                        .foregroundStyle(.tertiary)
-                }
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 32)
-                .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16))
+                Text("No wears yet. The first one starts the count.")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .card()
             } else {
-                VStack(spacing: 0) {
-                    ForEach(Array(sortedLogs.enumerated()), id: \.element.id) { index, log in
+                let logs = showingAllLogs ? sortedLogs : Array(sortedLogs.prefix(logPreviewCount))
+
+                LazyVStack(spacing: 0) {
+                    ForEach(Array(logs.enumerated()), id: \.element.id) { index, log in
                         HStack {
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(log.loggedAt.formatted(date: .abbreviated, time: .shortened))
+                                Text(log.loggedAt.formatted(date: .abbreviated, time: .omitted))
                                     .font(.subheadline.weight(.medium))
-                                Text("Wear #\(sortedLogs.count - index)")
-                                    .font(.caption2)
+                                Text("Wear \(sortedLogs.count - index)")
+                                    .font(.caption)
                                     .foregroundStyle(.secondary)
                             }
                             Spacer()
@@ -295,47 +277,52 @@ struct ItemDetailView: View {
                                 deleteLog(log)
                             } label: {
                                 Image(systemName: "trash")
-                                    .font(.caption)
-                                    .foregroundStyle(.red.opacity(0.8))
-                                    .padding(8)
+                                    .font(.subheadline)
+                                    .foregroundStyle(.secondary)
+                                    .frame(width: 44, height: 44)
+                                    .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
+                            .accessibilityLabel("Delete wear on \(log.loggedAt.formatted(date: .abbreviated, time: .omitted))")
                         }
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 12)
+                        .padding(.leading, 16)
+                        .padding(.trailing, 6)
+                        .padding(.vertical, 6)
 
-                        if index < sortedLogs.count - 1 {
+                        if index < logs.count - 1 {
                             Divider()
                                 .padding(.leading, 16)
                         }
                     }
+
+                    if sortedLogs.count > logPreviewCount {
+                        Divider()
+                        Button(showingAllLogs ? "Show Less" : "Show All \(sortedLogs.count)") {
+                            withAnimation(.snappy) { showingAllLogs.toggle() }
+                        }
+                        .font(.subheadline.weight(.semibold))
+                        .frame(maxWidth: .infinity, minHeight: 48)
+                    }
                 }
-                .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16))
+                .card(padding: 0)
             }
         }
+        .padding(.top, 8)
     }
+
+    private let logPreviewCount = 5
 
     private var sortedLogs: [WearLog] {
         (item.wearLogs ?? []).sorted(by: { $0.loggedAt > $1.loggedAt })
     }
 
     private func logSingleWear() {
-        withAnimation(.easeInOut(duration: 0.15)) {
-            isAnimatingWearAction = true
+        withAnimation(.snappy) {
+            modelContext.insert(WearLog(loggedAt: Date(), item: item))
+            try? modelContext.save()
         }
 
-        let newLog = WearLog(loggedAt: Date(), item: item)
-        modelContext.insert(newLog)
-        try? modelContext.save()
-
-        let generator = UIImpactFeedbackGenerator(style: .medium)
-        generator.impactOccurred()
-
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
-            withAnimation(.easeInOut(duration: 0.15)) {
-                self.isAnimatingWearAction = false
-            }
-        }
+        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
     }
 
     private func deleteLog(_ log: WearLog) {
@@ -370,7 +357,7 @@ struct EditItemSheet: View {
                     TextField("Name", text: $name)
                     Picker("Category", selection: $category) {
                         ForEach(GarmentCategory.allCases) { cat in
-                            Label(cat.rawValue, systemImage: cat.iconName).tag(cat)
+                            Label { Text(cat.rawValue) } icon: { cat.icon }.tag(cat)
                         }
                     }
                 }
@@ -384,7 +371,7 @@ struct EditItemSheet: View {
                             .multilineTextAlignment(.trailing)
                     }
 
-                    DatePicker("Purchase Date", selection: $datePurchased, displayedComponents: .date)
+                    DatePicker("Purchase Date", selection: $datePurchased, in: ...Date(), displayedComponents: .date)
                 }
             }
             .navigationTitle("Edit Garment")
@@ -399,9 +386,10 @@ struct EditItemSheet: View {
                         item.category = category.rawValue
                         item.purchasePrice = purchasePrice
                         item.datePurchased = datePurchased
+                        try? item.modelContext?.save()
                         dismiss()
                     }
-                    .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || purchasePrice < 0)
                 }
             }
             .onAppear {

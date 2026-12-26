@@ -5,39 +5,18 @@ import FoundationModels
 import Combine
 
 struct StylistRecommendation: Identifiable, Equatable {
-    let id: UUID
+    let id = UUID()
     var weather: DailyWeatherReport
     var suggestedItems: [WardrobeItem]
     var heroItem: WardrobeItem?
-    var heroDropAmount: Double
-    var heroHeadline: String
-    var combinedCPWDrop: Double
     var stylistAdvice: String
+    /// True once the on-device model has written the advice; the template text is not AI.
+    var isAdviceFromModel = false
     var outfitTitle: String
     var occasionTag: String
 
-    init(
-        id: UUID = UUID(),
-        weather: DailyWeatherReport,
-        suggestedItems: [WardrobeItem],
-        heroItem: WardrobeItem?,
-        heroDropAmount: Double,
-        heroHeadline: String,
-        combinedCPWDrop: Double,
-        stylistAdvice: String,
-        outfitTitle: String,
-        occasionTag: String
-    ) {
-        self.id = id
-        self.weather = weather
-        self.suggestedItems = suggestedItems
-        self.heroItem = heroItem
-        self.heroDropAmount = heroDropAmount
-        self.heroHeadline = heroHeadline
-        self.combinedCPWDrop = combinedCPWDrop
-        self.stylistAdvice = stylistAdvice
-        self.outfitTitle = outfitTitle
-        self.occasionTag = occasionTag
+    var combinedCPWDrop: Double {
+        suggestedItems.reduce(0.0) { $0 + $1.cpwDropNextWear }
     }
 }
 
@@ -47,18 +26,46 @@ final class StylistEngine: ObservableObject {
 
     @Published private(set) var currentRecommendation: StylistRecommendation?
     @Published private(set) var isGeneratingAdvice: Bool = false
-    @Published private(set) var lastGeneratedDate: Date?
+    /// Recommendations already logged or saved, so neither can happen twice by accident.
+    @Published private(set) var loggedRecommendationID: UUID?
+    @Published private(set) var savedRecommendationID: UUID?
+    private var lastLoggedDate: Date?
 
     private var shuffleSeed: Int = 0
+    private var lastInputs: Inputs?
+
+    /// What a recommendation was built from. Unchanged inputs keep the current outfit on screen.
+    private struct Inputs: Equatable {
+        let itemIDs: Set<UUID>
+        let weather: DailyWeatherReport
+        let day: Date
+    }
 
     private init() {}
 
     // MARK: - Generate Weather & CPW-Optimized Outfit
 
+    /// Regenerates only when the wardrobe, weather or day changed since the last outfit.
+    func refreshIfNeeded(
+        for items: [WardrobeItem],
+        weather: DailyWeatherReport,
+        currencyManager: CurrencyManager? = nil
+    ) {
+        let inputs = Inputs(
+            itemIDs: Set(items.map(\.id)),
+            weather: weather,
+            day: Calendar.current.startOfDay(for: Date())
+        )
+        guard inputs != lastInputs || currentRecommendation == nil else { return }
+        lastInputs = inputs
+        shuffleSeed = 0
+        generateRecommendation(for: items, weather: weather, currencyManager: currencyManager)
+    }
+
     func generateRecommendation(
         for items: [WardrobeItem],
         weather: DailyWeatherReport,
-        currencyManager: CurrencyManager = .shared
+        currencyManager: CurrencyManager? = nil
     ) {
         guard !items.isEmpty else {
             currentRecommendation = nil
@@ -106,42 +113,23 @@ final class StylistEngine: ObservableObject {
         // 3. Find the Hero CPW Piece
         let sortedByDrop = pickedItems.sorted(by: { $0.cpwDropNextWear > $1.cpwDropNextWear })
         let hero = sortedByDrop.first
-        let heroDrop = hero?.cpwDropNextWear ?? 0.0
-
-        let formattedDrop = currencyManager.format(heroDrop)
-        let heroHeadline: String
-        if let hero = hero {
-            heroHeadline = "Wear your \(hero.name) today to drop its CPW by \(formattedDrop)"
-        } else {
-            heroHeadline = "Wear today's outfit to accelerate your CPW milestones"
-        }
-
-        let combinedDrop = pickedItems.reduce(0.0) { $0 + $1.cpwDropNextWear }
+        let formattedDrop = (currencyManager ?? .shared).format(hero?.cpwDropNextWear ?? 0)
 
         // Determine title and occasion
-        let titleAndOccasion = determineTitleAndOccasion(weather: weather, picked: pickedItems)
+        let titleAndOccasion = determineTitleAndOccasion(weather: weather)
 
-        let initialAdvice = generateFallbackStylistAdvice(
-            weather: weather,
-            picked: pickedItems,
-            hero: hero,
-            heroDrop: formattedDrop
-        )
+        let initialAdvice = templateAdvice(weather: weather, hero: hero, heroDrop: formattedDrop)
 
         let rec = StylistRecommendation(
             weather: weather,
             suggestedItems: pickedItems,
             heroItem: hero,
-            heroDropAmount: heroDrop,
-            heroHeadline: heroHeadline,
-            combinedCPWDrop: combinedDrop,
             stylistAdvice: initialAdvice,
             outfitTitle: titleAndOccasion.title,
             occasionTag: titleAndOccasion.occasion
         )
 
         self.currentRecommendation = rec
-        self.lastGeneratedDate = Date()
 
         // 4. Optionally enrich with Apple AI FoundationModels
         Task {
@@ -152,7 +140,7 @@ final class StylistEngine: ObservableObject {
     func shuffleRecommendation(
         for items: [WardrobeItem],
         weather: DailyWeatherReport,
-        currencyManager: CurrencyManager = .shared
+        currencyManager: CurrencyManager? = nil
     ) {
         shuffleSeed += 1
         generateRecommendation(for: items, weather: weather, currencyManager: currencyManager)
@@ -160,18 +148,22 @@ final class StylistEngine: ObservableObject {
 
     // MARK: - Candidate Scoring Engine
 
-    private func pickBestCandidate(
+    /// Best first. A negative score means the piece is wrong for the weather.
+    func rankedCandidates(
         from pool: [WardrobeItem],
         category: GarmentCategory,
         weather: DailyWeatherReport
-    ) -> WardrobeItem? {
-        guard !pool.isEmpty else { return nil }
+    ) -> [(item: WardrobeItem, score: Double)] {
+        let code = CurrencyManager.shared.selectedCurrencyCode
+        let currencyScale = ThresholdManager.recommendedDefaults(for: code).high
+            / ThresholdManager.recommendedDefaults(for: "USD").high
 
-        let scored = pool.map { item -> (item: WardrobeItem, score: Double) in
+        return pool.map { item -> (item: WardrobeItem, score: Double) in
             var score = 0.0
 
-            // 1. CPW Optimization Priority
-            score += item.cpwDropNextWear * 4.0
+            // 1. CPW Optimization Priority. Amounts are scaled to dollar size and capped, so that
+            // weather still decides in currencies with large numbers such as INR or JPY.
+            score += min(40.0, item.cpwDropNextWear / currencyScale * 4.0)
 
             // Low utility tier priority
             if item.utilityTier == .low {
@@ -188,10 +180,14 @@ final class StylistEngine: ObservableObject {
             }
 
             // High initial purchase price prioritization
-            score += min(50.0, item.purchasePrice * 0.15)
+            score += min(30.0, item.purchasePrice / currencyScale * 0.15)
 
             // 2. Weather Suitability
             let lowerName = item.name.lowercased()
+
+            if Self.isUnsuitable(lowerName, category: category, weather: weather) {
+                score -= Self.unsuitablePenalty
+            }
 
             switch category {
             case .outerwear:
@@ -229,9 +225,7 @@ final class StylistEngine: ObservableObject {
                         score += 40.0
                     }
                 } else if weather.temperatureFahrenheit < 60 {
-                    if lowerName.contains("short") {
-                        score -= 60.0
-                    } else if lowerName.contains("chino") || lowerName.contains("denim") || lowerName.contains("pant") || lowerName.contains("trouser") {
+                    if lowerName.contains("chino") || lowerName.contains("denim") || lowerName.contains("pant") || lowerName.contains("trouser") {
                         score += 30.0
                     }
                 }
@@ -257,50 +251,87 @@ final class StylistEngine: ObservableObject {
                 }
             }
 
-            // Shuffle modifier for variety
-            if shuffleSeed > 0 {
-                let salt = Double(abs((item.id.hashValue + shuffleSeed) % 25))
-                score += salt
-            }
-
             return (item, score)
         }
+        .sorted { $0.score > $1.score }
+    }
 
-        return scored.max(by: { $0.score < $1.score })?.item
+    func pickBestCandidate(
+        from pool: [WardrobeItem],
+        category: GarmentCategory,
+        weather: DailyWeatherReport
+    ) -> WardrobeItem? {
+        var ranked = rankedCandidates(from: pool, category: category, weather: weather)
+        // An outfit works without a layer or accessory, so leave out ones wrong for the weather.
+        if category == .outerwear || category == .accessories {
+            ranked.removeAll { $0.score < 0 }
+            guard !ranked.isEmpty else { return nil }
+        }
+        guard shuffleSeed > 0, !ranked.isEmpty else { return ranked.first?.item }
+
+        // Shuffling walks down the best few candidates, skipping pieces wrong for the weather.
+        let suitable = ranked.filter { $0.score > 0 }
+        let candidates = (suitable.isEmpty ? ranked : suitable).prefix(4)
+        return candidates[shuffleSeed % candidates.count].item
+    }
+
+    /// Larger than every bonus combined, so an unsuitable piece is only picked when it is the only one.
+    private static let unsuitablePenalty = 500.0
+
+    private static func isUnsuitable(
+        _ name: String,
+        category: GarmentCategory,
+        weather: DailyWeatherReport
+    ) -> Bool {
+        let temperature = weather.temperatureFahrenheit
+        func mentions(_ words: String...) -> Bool { words.contains { name.contains($0) } }
+
+        switch category {
+        case .tops:
+            return temperature > 75 && mentions("sweater", "knit", "cashmere", "hoodie", "wool", "fleece")
+        case .bottoms:
+            return (temperature < 68 || weather.isRaining) && mentions("shorts")
+        case .footwear:
+            return (temperature < 60 || weather.isRaining) && mentions("sandal", "flip flop", "slides")
+        case .outerwear:
+            return temperature >= 62 && mentions("wool", "overcoat", "parka", "puffer")
+        case .accessories:
+            return temperature >= 62 && mentions("beanie", "scarf", "glove")
+        }
     }
 
     private func determineTitleAndOccasion(
-        weather: DailyWeatherReport,
-        picked: [WardrobeItem]
+        weather: DailyWeatherReport
     ) -> (title: String, occasion: String) {
         if weather.isRaining {
-            return ("Rain-Ready Commuter", "Weather Proof")
+            return ("Rain-ready commute", "Rain")
         }
         if weather.temperatureFahrenheit < 45 {
-            return ("Winter Layered Luxe", "Cold Weather")
+            return ("Winter layers", "Cold Weather")
         } else if weather.temperatureFahrenheit < 62 {
-            return ("Smart Transitional Layer", "Everyday")
+            return ("Light layers", "Everyday")
         } else if weather.temperatureFahrenheit < 75 {
-            return ("Effortless Smart Casual", "Office / Casual")
+            return ("Smart casual", "Work")
         } else {
-            return ("Sunlit Breathable Edit", "Warm Weather")
+            return ("Warm-day light", "Warm Weather")
         }
     }
 
     // MARK: - Smart Stylist Copy
 
-    private func generateFallbackStylistAdvice(
+    private func templateAdvice(
         weather: DailyWeatherReport,
-        picked: [WardrobeItem],
         hero: WardrobeItem?,
         heroDrop: String
     ) -> String {
-        let tempText = "\(Int(weather.temperatureFahrenheit))°F"
-        if let hero = hero {
-            return "With today's \(weather.conditionDescription.lowercased()) conditions at \(tempText), your \(hero.name) is today's highest-yield wear. Wearing it today drops its Cost-Per-Wear by \(heroDrop), moving it closer to high utility while keeping you perfectly styled."
-        } else {
-            return "Tailored for \(tempText) and \(weather.conditionDescription.lowercased()) skies. This combination maximizes comfort and drops the collective Cost-Per-Wear across your wardrobe."
+        let conditions = "\(weather.conditionDescription), \(weather.temperatureWithUnit)"
+        guard let hero else {
+            return "\(conditions). These pieces suit the day and bring their cost per wear down."
         }
+        if hero.totalWears == 0 {
+            return "\(conditions). Today would be the first wear for your \(hero.name), a good way to start getting value from the purchase."
+        }
+        return "\(conditions). Wearing your \(hero.name) today takes \(heroDrop) off the cost per wear."
     }
 
     private func enrichAdviceWithFoundationModels(
@@ -311,6 +342,10 @@ final class StylistEngine: ObservableObject {
     ) async {
         guard SystemLanguageModel.default.isAvailable else { return }
 
+        let gain = (hero?.totalWears ?? 0) == 0
+            ? "This will be its first wear."
+            : "Wearing it today takes \(heroDrop) off its cost per wear."
+
         isGeneratingAdvice = true
         defer { isGeneratingAdvice = false }
 
@@ -318,16 +353,15 @@ final class StylistEngine: ObservableObject {
         let heroName = hero?.name ?? "hero garment"
 
         let instructions = """
-        You are a concise, sophisticated personal stylist and Cost-Per-Wear financial advisor.
-        Provide exactly 2 sentences explaining why today's outfit is both weather-appropriate and financially optimal.
-        Highlight how wearing the \(heroName) reduces its Cost-Per-Wear by \(heroDrop).
-        Keep the tone encouraging, chic, and elevated.
+        You are a personal stylist who also cares about getting value from clothes.
+        In exactly 2 short sentences, explain why this outfit suits the weather and why the \(heroName) is worth wearing today.
+        Use plain, warm language. Only use the numbers you are given.
         """
 
         let prompt = """
-        Weather: \(weather.conditionDescription), \(Int(weather.temperatureFahrenheit))°F.
+        Weather: \(weather.conditionDescription), \(weather.temperatureWithUnit).
         Outfit Pieces: \(itemNames).
-        Key High-CPW Hero Piece: \(heroName) (saves \(heroDrop) on CPW today).
+        Key piece: \(heroName). \(gain)
         Write 2 sentences of personal styling advice.
         """
 
@@ -335,10 +369,10 @@ final class StylistEngine: ObservableObject {
             let session = LanguageModelSession(instructions: instructions)
             let response = try await session.respond(to: prompt)
             let trimmed = response.content.trimmingCharacters(in: .whitespacesAndNewlines)
-            if !trimmed.isEmpty && trimmed.count > 20 {
-                var updated = rec
-                updated.stylistAdvice = trimmed
-                self.currentRecommendation = updated
+            // A shuffle or weather change may have replaced this outfit while the model was writing.
+            if trimmed.count > 20, currentRecommendation?.id == rec.id {
+                currentRecommendation?.stylistAdvice = trimmed
+                currentRecommendation?.isAdviceFromModel = true
             }
         } catch {
             print("FoundationModels styling enrichment error: \(error.localizedDescription)")
@@ -351,14 +385,24 @@ final class StylistEngine: ObservableObject {
         in context: ModelContext,
         date: Date = Date()
     ) -> Int {
-        guard let rec = currentRecommendation, !rec.suggestedItems.isEmpty else { return 0 }
+        guard let rec = currentRecommendation, !rec.suggestedItems.isEmpty,
+              loggedRecommendationID != rec.id else { return 0 }
 
         for item in rec.suggestedItems {
             let log = WearLog(loggedAt: date, item: item)
             context.insert(log)
         }
 
+        // The same combination may already be in the Lookbook, so its "last worn" date follows along.
+        let pieces = Set(rec.suggestedItems.map(\.id))
+        let savedOutfits = (try? context.fetch(FetchDescriptor<SavedOutfit>())) ?? []
+        for outfit in savedOutfits where Set((outfit.items ?? []).map(\.id)) == pieces {
+            outfit.lastWorn = date
+        }
+
         try? context.save()
+        loggedRecommendationID = rec.id
+        lastLoggedDate = date
 
         let haptic = UINotificationFeedbackGenerator()
         haptic.notificationOccurred(.success)
@@ -379,13 +423,14 @@ final class StylistEngine: ObservableObject {
             name: outfitName,
             occasion: rec.occasionTag,
             createdAt: Date(),
-            lastWorn: nil,
-            notes: "Curated by AI Stylist for \(rec.weather.conditionDescription) (\(Int(rec.weather.temperatureFahrenheit))°F).",
+            lastWorn: loggedRecommendationID == rec.id ? lastLoggedDate : nil,
+            notes: "Suggested for \(rec.weather.conditionDescription.lowercased()), \(rec.weather.temperatureWithUnit).",
             items: rec.suggestedItems
         )
 
         context.insert(outfit)
         try? context.save()
+        savedRecommendationID = rec.id
 
         let haptic = UINotificationFeedbackGenerator()
         haptic.notificationOccurred(.success)
