@@ -36,6 +36,7 @@ nonisolated struct WardrobeBackup: Codable, Sendable, Equatable {
         var imageData: Data?
         var exit: Exit?
         var careExpenses: [Care]?
+        var snoozedUntil: Date?
         var wears: [Wear]
     }
 
@@ -130,6 +131,7 @@ extension WardrobeBackup {
                 careExpenses: (item.careExpenses ?? [])
                     .map { Care(id: $0.id, kind: $0.kind, amount: $0.amount, date: $0.date, note: $0.note) }
                     .sorted { $0.date < $1.date },
+                snoozedUntil: item.snoozedUntil,
                 wears: (item.wearLogs ?? [])
                     .map { Wear(id: $0.id, loggedAt: $0.loggedAt) }
                     .sorted { $0.loggedAt < $1.loggedAt }
@@ -232,6 +234,7 @@ extension WardrobeBackup {
                 item.exitReason = garment.exit?.reason
                 item.exitDate = garment.exit?.date
                 item.salePrice = garment.exit?.salePrice
+                item.snoozedUntil = garment.snoozedUntil
             }
 
             for wear in garment.wears {

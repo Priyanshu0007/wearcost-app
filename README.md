@@ -23,6 +23,7 @@ Find out what your clothes really cost. WearCost divides what you paid for each 
 - **Sold and donated:** what you got back comes off the cost, and past garments keep their history.
 - **Your currency, your cutoffs:** set what counts as good value per wear.
 - **Backup and export:** save everything, photos included, to one file and restore it later, or export a spreadsheet.
+- **Forgotten clothes:** see what you haven't worn for a while, hide what's out of season, and get a weekly reminder.
 - **Reminders, Siri and Shortcuts** for logging.
 
 Your wardrobe is stored only on your device. There is no account and no tracking.

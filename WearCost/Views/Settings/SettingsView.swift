@@ -65,7 +65,15 @@ struct SettingsView: View {
                         )
                     }
 
-                    if !notificationManager.isAuthorized && notificationManager.isReminderEnabled {
+                    Toggle("Forgotten Clothes", isOn: $notificationManager.isForgottenReminderEnabled)
+                        .onChange(of: notificationManager.isForgottenReminderEnabled) { _, isEnabled in
+                            if isEnabled && !notificationManager.isAuthorized {
+                                requestNotifications()
+                            }
+                            notificationManager.refreshForgottenReminders(for: items)
+                        }
+
+                    if !notificationManager.isAuthorized && notificationManager.wantsNotifications {
                         Button(notificationManager.isDenied ? "Turn On Notifications in Settings" : "Allow Notifications") {
                             requestNotifications()
                         }
@@ -73,17 +81,17 @@ struct SettingsView: View {
                 } header: {
                     Text("Reminders")
                 } footer: {
-                    Text(notificationManager.isReminderEnabled && notificationManager.isDenied
+                    Text(notificationManager.wantsNotifications && notificationManager.isDenied
                          ? "Notifications are off for WearCost, so reminders can't be delivered."
-                         : "Get a nudge each day to log what you wore.")
+                         : "A daily nudge to log what you wore, and a Saturday reminder about a piece you haven't worn in a while.")
                 }
 
                 // Section 3: What is Cost Per Wear (CPW) & Configurable Formula Thresholds
                 Section {
                     VStack(alignment: .leading, spacing: 6) {
-                        Text("Price paid ÷ times worn")
+                        Text("Total cost ÷ times worn")
                             .font(.headline)
-                        Text("The more you wear something, the less each wear costs. Pieces fall into three tiers by where they stand.")
+                        Text("The more you wear something, the less each wear costs. Total cost is the price plus care, less anything you sold it for.")
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                     }

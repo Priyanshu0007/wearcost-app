@@ -104,6 +104,9 @@ final class WardrobeItem {
     var exitDate: Date?
     var salePrice: Double?
 
+    /// Until then, Forgotten Clothes leaves this garment alone.
+    var snoozedUntil: Date?
+
     @Relationship(deleteRule: .cascade, inverse: \WearLog.item)
     var wearLogs: [WearLog]? = []
 

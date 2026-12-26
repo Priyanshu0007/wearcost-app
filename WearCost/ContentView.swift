@@ -2,6 +2,8 @@ import SwiftUI
 import SwiftData
 
 struct ContentView: View {
+    @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.modelContext) private var modelContext
     @State private var selectedTab: Int = 0
 
     var body: some View {
@@ -35,6 +37,11 @@ struct ContentView: View {
                     Label("Settings", systemImage: "gearshape")
                 }
                 .tag(4)
+        }
+        .onChange(of: scenePhase) { _, phase in
+            guard phase == .background else { return }
+            let items = (try? modelContext.fetch(FetchDescriptor(predicate: WardrobeItem.inWardrobe))) ?? []
+            NotificationManager.shared.refreshForgottenReminders(for: items)
         }
     }
 }

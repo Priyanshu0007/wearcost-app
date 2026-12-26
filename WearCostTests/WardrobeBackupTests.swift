@@ -13,6 +13,7 @@ struct WardrobeBackupTests {
         let boots = store.garment("Boots", category: .footwear, price: 220, wornDaysAgo: [1])
         let coat = store.garment("Coat", category: .outerwear, price: 300, wornDaysAgo: [40])
         coat.leaveWardrobe(.sold, on: .daysAgo(5), salePrice: 120)
+        boots.snoozedUntil = .daysAgo(-30)
         store.context.insert(CareExpense(kind: .repair, amount: 45, date: .daysAgo(20), note: "New soles", item: boots))
         store.context.insert(SavedOutfit(name: "Work", occasion: "Work", lastWorn: .daysAgo(1), notes: "Sharp", items: [shirt, boots]))
         try store.context.save()

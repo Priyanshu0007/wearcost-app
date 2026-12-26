@@ -48,6 +48,11 @@ struct WardrobeGridView: View {
                     if !items.isEmpty {
                         CategoryFilterBar(items: items, selection: $selectedCategory)
                         portfolioOverviewCard
+
+                        if searchText.isEmpty, selectedCategory == nil {
+                            ForgottenClothesLink(items: items)
+                                .padding(.horizontal, 16)
+                        }
                     }
 
                     // Main Items Grid or Empty State
