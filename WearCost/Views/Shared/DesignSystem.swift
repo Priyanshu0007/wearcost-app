@@ -228,7 +228,6 @@ struct CategoryFilterBar: View {
 
 // MARK: - Metric
 
-/// Small label over a prominent number.
 /// Lays metrics out side by side, or stacked at accessibility text sizes so amounts are never cut off.
 struct MetricRow<Content: View>: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -253,6 +252,7 @@ struct MetricRow<Content: View>: View {
     }
 }
 
+/// Small label over a prominent number.
 struct MetricView: View {
     let label: String
     let value: String
@@ -272,6 +272,80 @@ struct MetricView: View {
         .minimumScaleFactor(0.7)
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .combine)
+    }
+}
+
+// MARK: - Garment Rows
+
+/// A garment with its wears as a share of the most worn one in the list.
+struct WearRankRow: View {
+    let item: WardrobeItem
+    let wears: Int
+    let maxWears: Int
+
+    var body: some View {
+        HStack(spacing: 12) {
+            GarmentTile(item: item, height: 40, width: 40, cornerRadius: 8)
+
+            VStack(alignment: .leading, spacing: 5) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text(item.name)
+                        .font(.subheadline.weight(.medium))
+                        .lineLimit(2)
+                    Spacer(minLength: 8)
+                    Text(wears.counted("wear"))
+                        .font(.footnote.monospacedDigit())
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .layoutPriority(1)
+                }
+                ShareBar(fraction: Double(wears) / Double(maxWears), color: item.utilityTier.color)
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// One finding about a garment, on its own card.
+struct InsightRow: View {
+    let item: WardrobeItem
+    let title: String
+    let detail: String
+
+    var body: some View {
+        HStack(spacing: 12) {
+            GarmentTile(item: item, height: 52, width: 52, cornerRadius: 10)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .font(.subheadline.weight(.semibold))
+                Text(detail)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 0)
+        }
+        .card(padding: 12)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// Horizontal bar showing a share of the largest value in its list.
+struct ShareBar: View {
+    let fraction: Double
+    let color: Color
+
+    var body: some View {
+        GeometryReader { geo in
+            ZStack(alignment: .leading) {
+                Capsule().fill(Color(uiColor: .tertiarySystemFill))
+                Capsule()
+                    .fill(color)
+                    .frame(width: fraction > 0 ? max(6, geo.size.width * min(1, fraction)) : 0)
+            }
+        }
+        .frame(height: 6)
+        .accessibilityHidden(true)
     }
 }
 

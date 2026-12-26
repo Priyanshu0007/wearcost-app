@@ -468,6 +468,7 @@
 				INFOPLIST_FILE = "WearCost-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = "WearCost Dev";
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "WearCost uses your location to provide weather-aware outfit recommendations tailored to your local temperature and conditions.";
+				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "WearCost saves your year in review picture to your photo library when you choose Save Image.";
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphoneos*]" = YES;
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphonesimulator*]" = YES;
 				"INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents[sdk=iphoneos*]" = YES;
@@ -513,6 +514,7 @@
 				INFOPLIST_FILE = "WearCost-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = WearCost;
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "WearCost uses your location to provide weather-aware outfit recommendations tailored to your local temperature and conditions.";
+				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "WearCost saves your year in review picture to your photo library when you choose Save Image.";
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphoneos*]" = YES;
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphonesimulator*]" = YES;
 				"INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents[sdk=iphoneos*]" = YES;
@@ -558,6 +560,7 @@
 				INFOPLIST_FILE = "WearCost-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = "WearCost Dev";
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "WearCost uses your location to provide weather-aware outfit recommendations tailored to your local temperature and conditions.";
+				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "WearCost saves your year in review picture to your photo library when you choose Save Image.";
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphoneos*]" = YES;
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphonesimulator*]" = YES;
 				"INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents[sdk=iphoneos*]" = YES;
@@ -603,6 +606,7 @@
 				INFOPLIST_FILE = "WearCost-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = WearCost;
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "WearCost uses your location to provide weather-aware outfit recommendations tailored to your local temperature and conditions.";
+				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "WearCost saves your year in review picture to your photo library when you choose Save Image.";
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphoneos*]" = YES;
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphonesimulator*]" = YES;
 				"INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents[sdk=iphoneos*]" = YES;

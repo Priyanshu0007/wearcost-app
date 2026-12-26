@@ -26,6 +26,7 @@ struct AnalyticsView: View {
                 } else {
                     VStack(spacing: 14) {
                         summaryCard
+                        yearInReviewLink
                         tierCard
 
                         Picker("Chart", selection: $selectedChartMode) {
@@ -96,6 +97,22 @@ struct AnalyticsView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .card()
+    }
+
+    // MARK: - Year in Review
+    @ViewBuilder
+    private var yearInReviewLink: some View {
+        let everything = items + pastItems
+        if let year = YearInReview.featuredYear(from: YearInReview.years(in: everything)) {
+            let review = YearInReview(year: year, items: everything)
+            DisclosureCard(
+                icon: "calendar.badge.checkmark",
+                title: "\(String(year)) in Review",
+                detail: "\(review.wears.counted("wear")) from \(review.pieces.count.counted("piece")), ready to share"
+            ) {
+                YearInReviewView()
+            }
+        }
     }
 
     // MARK: - Utility Tiers
@@ -271,24 +288,7 @@ struct AnalyticsView: View {
                 .font(.headline)
 
             ForEach(items) { item in
-                HStack(spacing: 12) {
-                    GarmentTile(item: item, height: 40, width: 40, cornerRadius: 8)
-
-                    VStack(alignment: .leading, spacing: 5) {
-                        HStack(alignment: .firstTextBaseline) {
-                            Text(item.name)
-                                .font(.subheadline.weight(.medium))
-                            Spacer(minLength: 8)
-                            Text(item.totalWears.counted("wear"))
-                                .font(.footnote.monospacedDigit())
-                                .foregroundStyle(.secondary)
-                                .layoutPriority(1)
-                        }
-                        .lineLimit(1)
-                        ShareBar(fraction: Double(item.totalWears) / Double(maxWears), color: item.utilityTier.color)
-                    }
-                }
-                .accessibilityElement(children: .combine)
+                WearRankRow(item: item, wears: item.totalWears, maxWears: maxWears)
             }
         }
     }
@@ -350,7 +350,7 @@ struct AnalyticsView: View {
             }
 
             if let best {
-                insightRow(
+                InsightRow(
                     item: best,
                     title: "Best value",
                     detail: "\(best.name), down to \(currencyManager.format(best.costPerWear)) per wear."
@@ -359,7 +359,7 @@ struct AnalyticsView: View {
 
             if let opportunity {
                 let needed = opportunity.wearsNeeded(forTargetCPW: thresholdManager.moderateThreshold)
-                insightRow(
+                InsightRow(
                     item: opportunity,
                     title: "Needs more wear",
                     detail: "\(opportunity.name), at \(currencyManager.format(opportunity.costPerWear)) per wear. \(needed.counted("more wear")) to reach moderate utility."
@@ -367,7 +367,7 @@ struct AnalyticsView: View {
             }
 
             if let costliest {
-                insightRow(
+                InsightRow(
                     item: costliest,
                     title: "Costs the most to keep",
                     detail: "\(costliest.name), with \(currencyManager.formatShort(costliest.careCost)) in care on top of its \(currencyManager.formatShort(costliest.purchasePrice)) price."
@@ -377,23 +377,6 @@ struct AnalyticsView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    private func insightRow(item: WardrobeItem, title: String, detail: String) -> some View {
-        HStack(spacing: 12) {
-            GarmentTile(item: item, height: 52, width: 52, cornerRadius: 10)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title)
-                    .font(.subheadline.weight(.semibold))
-                Text(detail)
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            Spacer(minLength: 0)
-        }
-        .card(padding: 12)
-        .accessibilityElement(children: .combine)
-    }
-
     private var emptyAnalyticsView: some View {
         ContentUnavailableView {
             Label("No analytics yet", systemImage: "chart.xyaxis.line")
@@ -401,24 +384,5 @@ struct AnalyticsView: View {
             Text("Add garments and log a few wears to see which pieces are paying off.")
         }
         .containerRelativeFrame(.vertical) { height, _ in height * 0.85 }
-    }
-}
-
-/// Horizontal bar showing a share of the largest value in its list.
-private struct ShareBar: View {
-    let fraction: Double
-    let color: Color
-
-    var body: some View {
-        GeometryReader { geo in
-            ZStack(alignment: .leading) {
-                Capsule().fill(Color(uiColor: .tertiarySystemFill))
-                Capsule()
-                    .fill(color)
-                    .frame(width: fraction > 0 ? max(6, geo.size.width * min(1, fraction)) : 0)
-            }
-        }
-        .frame(height: 6)
-        .accessibilityHidden(true)
     }
 }
