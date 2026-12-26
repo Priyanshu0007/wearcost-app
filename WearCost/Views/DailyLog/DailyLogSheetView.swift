@@ -13,8 +13,15 @@ struct DailyLogSheetView: View {
     @State private var loadedOutfit: SavedOutfit? = nil
     @State private var showingAIScanSheet = false
     @State private var commitAfterScan = false
-    @State private var logDate: Date = Date()
+    @State private var logDate: Date
     @State private var selectedCategoryFilter: String? = nil
+
+    /// Opens on today, or on a day picked in the calendar.
+    init(date: Date = .now) {
+        let calendar = Calendar.current
+        let midday = calendar.date(bySettingHour: 12, minute: 0, second: 0, of: date) ?? date
+        _logDate = State(initialValue: calendar.isDateInToday(date) ? .now : midday)
+    }
 
     var body: some View {
         NavigationStack {

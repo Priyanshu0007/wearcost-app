@@ -14,6 +14,7 @@ Find out what your clothes really cost. WearCost divides what you paid for each 
 
 - **Wardrobe:** add garments with a photo, price and purchase date. The background is removed on device, and the name and category can be suggested from the photo.
 - **Daily log:** log everything you wore in one go, from a saved outfit, or by matching an outfit photo to your wardrobe.
+- **Calendar:** a diary of what you wore each day, where you can fill in days you missed.
 - **Stylist:** a daily outfit that suits the weather and favours the pieces that gain most from another wear.
 - **Lookbook:** save outfits and log them again in one tap.
 - **Analytics:** price against wears, most and least worn pieces, and spending by category.
